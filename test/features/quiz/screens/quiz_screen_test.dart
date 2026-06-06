@@ -6,6 +6,7 @@ import 'package:radioquiz/core/constants/ui_constants.dart';
 import 'package:radioquiz/data/models/question.dart';
 import 'package:radioquiz/data/repositories/question_repository.dart';
 import 'package:radioquiz/data/repositories/image_repository.dart';
+import 'package:radioquiz/features/quiz/models/quiz_config.dart';
 import 'package:radioquiz/features/quiz/screens/quiz_screen.dart';
 import 'package:radioquiz/features/quiz/viewmodels/quiz_viewmodel.dart';
 import 'package:radioquiz/features/quiz/widgets/question_nav_bar.dart';
@@ -42,7 +43,7 @@ ProviderScope buildQuizApp(QuizState state, {String level = 'level1'}) {
       home: Builder(
         builder: (context) {
           UIConstants().init(context);
-          return QuizScreen(level: level);
+          return QuizScreen(config: QuizConfig(level: level));
         },
       ),
       routes: {

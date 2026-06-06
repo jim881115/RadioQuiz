@@ -8,7 +8,7 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double buttonWidth = UIConstants().screenWidth * 0.6; // 按鈕寬度為螢幕 60%
+    final double buttonWidth = UIConstants().screenWidth * 0.6;
 
     return Scaffold(
       appBar: AppBar(
@@ -30,9 +30,8 @@ class HomeScreen extends StatelessWidget {
             SizedBox(
               width: buttonWidth,
               child: ElevatedButton(
-                onPressed: () {
-                  Navigator.pushNamed(context, '/quiz', arguments: 'level1');
-                },
+                onPressed: () => Navigator.pushNamed(context, '/level-mode',
+                    arguments: 'level1'),
                 child: const Text("Level 1",
                     style: TextStyle(
                         fontSize: 30,
@@ -40,13 +39,12 @@ class HomeScreen extends StatelessWidget {
                         fontWeight: FontWeight.bold)),
               ),
             ),
-            const SizedBox(height: 16), // 增加間距
+            const SizedBox(height: 16),
             SizedBox(
               width: buttonWidth,
               child: ElevatedButton(
-                onPressed: () {
-                  Navigator.pushNamed(context, '/quiz', arguments: 'level2');
-                },
+                onPressed: () => Navigator.pushNamed(context, '/level-mode',
+                    arguments: 'level2'),
                 child: const Text("Level 2",
                     style: TextStyle(
                         fontSize: 30,
@@ -58,9 +56,8 @@ class HomeScreen extends StatelessWidget {
             SizedBox(
               width: buttonWidth,
               child: ElevatedButton(
-                onPressed: () {
-                  Navigator.pushNamed(context, '/quiz', arguments: 'level3');
-                },
+                onPressed: () => Navigator.pushNamed(context, '/level-mode',
+                    arguments: 'level3'),
                 child: const Text("Level 3",
                     style: TextStyle(
                         fontSize: 30,

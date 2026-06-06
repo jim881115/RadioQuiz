@@ -14,6 +14,9 @@ Widget buildTestApp() {
       },
     ),
     routes: {
+      '/level-mode': (context) => const Scaffold(
+            body: Center(child: Text('Level Mode Page')),
+          ),
       '/quiz': (context) => const Scaffold(
             body: Center(child: Text('Quiz Page')),
           ),
@@ -37,30 +40,30 @@ void main() {
     expect(find.text('Level 3'), findsOneWidget);
   });
 
-  testWidgets('tapping Level 1 navigates to the quiz screen', (tester) async {
+  testWidgets('tapping Level 1 navigates to /level-mode', (tester) async {
     await tester.pumpWidget(buildTestApp());
 
     await tester.tap(find.text('Level 1'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Quiz Page'), findsOneWidget);
+    expect(find.text('Level Mode Page'), findsOneWidget);
   });
 
-  testWidgets('tapping Level 2 navigates to the quiz screen', (tester) async {
+  testWidgets('tapping Level 2 navigates to /level-mode', (tester) async {
     await tester.pumpWidget(buildTestApp());
 
     await tester.tap(find.text('Level 2'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Quiz Page'), findsOneWidget);
+    expect(find.text('Level Mode Page'), findsOneWidget);
   });
 
-  testWidgets('tapping Level 3 navigates to the quiz screen', (tester) async {
+  testWidgets('tapping Level 3 navigates to /level-mode', (tester) async {
     await tester.pumpWidget(buildTestApp());
 
     await tester.tap(find.text('Level 3'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Quiz Page'), findsOneWidget);
+    expect(find.text('Level Mode Page'), findsOneWidget);
   });
 }

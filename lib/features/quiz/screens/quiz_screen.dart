@@ -5,13 +5,14 @@ import 'package:radioquiz/core/constants/app_constants.dart';
 import 'package:radioquiz/core/theme/app_theme.dart';
 import 'package:radioquiz/features/quiz/viewmodels/quiz_viewmodel.dart';
 import 'package:radioquiz/features/quiz/widgets/question_nav_bar.dart';
+import 'package:radioquiz/features/quiz/models/quiz_config.dart';
 import 'package:radioquiz/shared/widgets/error_view.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 class QuizScreen extends ConsumerStatefulWidget {
-  final String level;
+  final QuizConfig config;
 
-  const QuizScreen({super.key, required this.level});
+  const QuizScreen({super.key, required this.config});
 
   @override
   ConsumerState<QuizScreen> createState() => _QuizScreenState();
@@ -24,7 +25,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(quizControllerProvider.notifier).load(widget.level);
+      ref.read(quizControllerProvider.notifier).load(widget.config.level);
     });
   }
 
@@ -35,7 +36,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     Navigator.pushReplacementNamed(
       context,
       '/results',
-      arguments: widget.level,
+      arguments: widget.config.level,
     );
   }
 
@@ -61,8 +62,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         body: ErrorView(
           message: '載入失敗：${state.error}',
           icon: Icons.error_outline,
-          onRetry: () =>
-              ref.read(quizControllerProvider.notifier).load(widget.level),
+          onRetry: () => ref
+              .read(quizControllerProvider.notifier)
+              .load(widget.config.level),
         ),
       );
     }
@@ -79,7 +81,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     final screenHeight = UIConstants().screenHeight;
     final controller = ref.read(quizControllerProvider.notifier);
     final levelTitle =
-        '${widget.level[0].toUpperCase()}${widget.level.substring(1)} Radio Quiz';
+        '${widget.config.level[0].toUpperCase()}${widget.config.level.substring(1)} Radio Quiz';
 
     return Scaffold(
       appBar: AppBar(

@@ -5,8 +5,10 @@ import 'core/theme/app_theme.dart';
 import 'data/repositories/question_repository.dart';
 import 'data/repositories/image_repository.dart';
 import 'features/quiz/screens/home_screen.dart';
+import 'features/quiz/screens/level_mode_screen.dart';
 import 'features/quiz/screens/quiz_screen.dart';
 import 'features/quiz/screens/results_screen.dart';
+import 'features/quiz/models/quiz_config.dart';
 import 'features/quiz/viewmodels/quiz_viewmodel.dart';
 
 void main() async {
@@ -43,9 +45,14 @@ class QuizApp extends StatelessWidget {
       initialRoute: '/',
       routes: {
         '/': (context) => const HomeScreen(),
-        '/quiz': (context) {
+        '/level-mode': (context) {
           final level = ModalRoute.of(context)!.settings.arguments as String;
-          return QuizScreen(level: level);
+          return LevelModeScreen(level: level);
+        },
+        '/quiz': (context) {
+          final config =
+              ModalRoute.of(context)!.settings.arguments as QuizConfig;
+          return QuizScreen(config: config);
         },
         '/results': (context) {
           final level = ModalRoute.of(context)!.settings.arguments as String;
