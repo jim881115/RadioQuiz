@@ -20,6 +20,9 @@ class QuestionRepository {
   @visibleForTesting
   QuestionRepository.test(this._db);
 
+  /// The underlying database, exposed for sharing with [WrongAnswerRepository].
+  Database? get database => _db;
+
   /// Initializes the database by copying from assets if not already present.
   Future<void> initDatabase() async {
     final String dbPath = await getDatabasesPath();

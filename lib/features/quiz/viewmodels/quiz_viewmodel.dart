@@ -4,12 +4,16 @@ import 'package:radioquiz/core/constants/app_constants.dart';
 import 'package:radioquiz/data/models/question.dart';
 import 'package:radioquiz/data/repositories/question_repository.dart';
 import 'package:radioquiz/data/repositories/image_repository.dart';
+import 'package:radioquiz/data/repositories/wrong_answer_repository.dart';
+import 'package:radioquiz/features/quiz/models/quiz_config.dart';
 
 final quizControllerProvider =
     StateNotifierProvider<QuizController, QuizState>((ref) {
   final questionRepository = ref.read(questionRepositoryProvider);
   final imageRepository = ref.read(imageRepositoryProvider);
-  return QuizController(questionRepository, imageRepository);
+  final wrongAnswerRepository = ref.read(wrongAnswerRepositoryProvider);
+  return QuizController(
+      questionRepository, imageRepository, wrongAnswerRepository);
 });
 
 final questionRepositoryProvider = Provider<QuestionRepository>((ref) {
@@ -18,6 +22,11 @@ final questionRepositoryProvider = Provider<QuestionRepository>((ref) {
 
 final imageRepositoryProvider = Provider<ImageRepository>((ref) {
   return ImageRepository();
+});
+
+final wrongAnswerRepositoryProvider = Provider<WrongAnswerRepository>((ref) {
+  throw UnimplementedError(
+      'wrongAnswerRepository must be overridden in main()');
 });
 
 class QuizState {
@@ -74,29 +83,77 @@ class QuizState {
 class QuizController extends StateNotifier<QuizState> {
   final QuestionRepository questionRepository;
   final ImageRepository imageRepository;
+  final WrongAnswerRepository wrongAnswerRepository;
   Timer? _timer;
 
-  QuizController(this.questionRepository, this.imageRepository)
+  QuizController(
+      this.questionRepository, this.imageRepository, this.wrongAnswerRepository)
       : super(const QuizState());
 
-  /// load specified level questions/pictures and start timer
-  Future<void> load(String level) async {
+  /// Maps each [QuizMode] to its question-loading strategy.
+  late final Map<QuizMode, Future<QuizState> Function(QuizConfig)> _loaders = {
+    QuizMode.exam: _loadExam,
+    QuizMode.daily: _loadDaily,
+    QuizMode.review: _loadReview,
+  };
+
+  /// Loads questions for the given [config] using the appropriate loader.
+  Future<void> load(QuizConfig config) async {
     state = state.copyWith(isLoading: true, error: null, clearError: true);
 
     try {
-      final questions = await questionRepository.fetchQuestions(level);
-      final imagePaths = await imageRepository.fetchImages(level);
-
-      state = QuizState(
-        questions: questions,
-        imagePaths: imagePaths,
-        selectedAnswers: List<int?>.filled(questions.length, null),
-      );
-
-      _startTimer();
+      final loader = _loaders[config.mode]!;
+      state = await loader(config);
+      if (config.isTimed) _startTimer();
     } catch (e) {
       state = state.copyWith(isLoading: false, error: e.toString());
     }
+  }
+
+  /// Standard timed exam: random questions per category.
+  Future<QuizState> _loadExam(QuizConfig config) async {
+    final questions = await questionRepository.fetchQuestions(config.level);
+    final imagePaths = await imageRepository.fetchImages(config.level);
+
+    return QuizState(
+      questions: questions,
+      imagePaths: imagePaths,
+      selectedAnswers: List<int?>.filled(questions.length, null),
+    );
+  }
+
+  /// Daily practice: random 10 questions, no timer.
+  Future<QuizState> _loadDaily(QuizConfig config) async {
+    final questions = await questionRepository.fetchQuestions(config.level);
+    final dailyQuestions = questions.take(10).toList();
+    final imagePaths = await imageRepository.fetchImages(config.level);
+
+    return QuizState(
+      questions: dailyQuestions,
+      imagePaths: imagePaths,
+      selectedAnswers: List<int?>.filled(dailyQuestions.length, null),
+      remainingTime: 0,
+    );
+  }
+
+  /// Wrong-answer review: load questions from wrong-answer records.
+  Future<QuizState> _loadReview(QuizConfig config) async {
+    final records =
+        await wrongAnswerRepository.getTopWrongQuestions(config.level);
+    final ids = records.map((r) => r.questionId).toList();
+    if (ids.isEmpty) {
+      throw Exception('沒有錯題可複習');
+    }
+    final questions =
+        await questionRepository.fetchQuestionsByIds(config.level, ids);
+    final imagePaths = await imageRepository.fetchImages(config.level);
+
+    return QuizState(
+      questions: questions,
+      imagePaths: imagePaths,
+      selectedAnswers: List<int?>.filled(questions.length, null),
+      remainingTime: 0,
+    );
   }
 
   void _startTimer() {

@@ -4,6 +4,7 @@ import 'core/constants/ui_constants.dart';
 import 'core/theme/app_theme.dart';
 import 'data/repositories/question_repository.dart';
 import 'data/repositories/image_repository.dart';
+import 'data/repositories/wrong_answer_repository.dart';
 import 'features/quiz/screens/home_screen.dart';
 import 'features/quiz/screens/level_mode_screen.dart';
 import 'features/quiz/screens/quiz_screen.dart';
@@ -21,10 +22,16 @@ void main() async {
   // 初始化圖片資料
   final imageRepository = ImageRepository();
 
+  // 初始化錯題資料表
+  final wrongAnswerRepository =
+      WrongAnswerRepository(questionRepository.database!);
+  await wrongAnswerRepository.initTable();
+
   runApp(ProviderScope(
     overrides: [
       questionRepositoryProvider.overrideWithValue(questionRepository),
       imageRepositoryProvider.overrideWithValue(imageRepository),
+      wrongAnswerRepositoryProvider.overrideWithValue(wrongAnswerRepository),
     ],
     child: const QuizApp(),
   ));

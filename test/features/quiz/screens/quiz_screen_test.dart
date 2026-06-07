@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:radioquiz/core/constants/app_constants.dart';
 import 'package:radioquiz/core/constants/ui_constants.dart';
 import 'package:radioquiz/data/models/question.dart';
 import 'package:radioquiz/data/repositories/question_repository.dart';
 import 'package:radioquiz/data/repositories/image_repository.dart';
+import 'package:radioquiz/data/repositories/wrong_answer_repository.dart';
 import 'package:radioquiz/features/quiz/models/quiz_config.dart';
 import 'package:radioquiz/features/quiz/screens/quiz_screen.dart';
 import 'package:radioquiz/features/quiz/viewmodels/quiz_viewmodel.dart';
@@ -15,10 +17,14 @@ import 'package:radioquiz/shared/widgets/error_view.dart';
 /// A [QuizController] that does nothing on [load], allowing tests to
 /// pre-configure the exact [QuizState] without side effects.
 class _SilentQuizController extends QuizController {
-  _SilentQuizController(super.questionRepository, super.imageRepository);
+  _SilentQuizController(
+    super.questionRepository,
+    super.imageRepository,
+    super.wrongAnswerRepository,
+  );
 
   @override
-  Future<void> load(String level) async {
+  Future<void> load(QuizConfig config) async {
     // No-op: prevent initState from overriding the test state.
   }
 }
@@ -27,10 +33,13 @@ class _SilentQuizController extends QuizController {
 /// whose state is pre-configured to [state].
 ///
 /// The [level] argument must match the argument passed to [QuizScreen].
-ProviderScope buildQuizApp(QuizState state, {String level = 'level1'}) {
+Future<ProviderScope> buildQuizApp(QuizState state,
+    {String level = 'level1'}) async {
   final questionRepo = QuestionRepository();
   final imageRepo = ImageRepository();
-  final controller = _SilentQuizController(questionRepo, imageRepo);
+  final wrongAnswerRepo = await _createTestWrongAnswerRepo();
+  final controller =
+      _SilentQuizController(questionRepo, imageRepo, wrongAnswerRepo);
 
   // ignore: invalid_use_of_protected_member
   controller.state = state;
@@ -71,7 +80,7 @@ Question sampleQuestion({int id = 1, int answerIndex = 0}) {
 void main() {
   testWidgets('shows CircularProgressIndicator when isLoading', (tester) async {
     final state = QuizState(isLoading: true, questions: []);
-    await tester.pumpWidget(buildQuizApp(state));
+    await tester.pumpWidget(await buildQuizApp(state));
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
   });
@@ -83,7 +92,7 @@ void main() {
       questions: [],
       error: 'Network error',
     );
-    await tester.pumpWidget(buildQuizApp(state));
+    await tester.pumpWidget(await buildQuizApp(state));
 
     expect(find.byType(ErrorView), findsOneWidget);
     expect(find.text('重試'), findsOneWidget);
@@ -100,7 +109,7 @@ void main() {
       selectedAnswers: List<int?>.filled(3, null),
       remainingTime: AppConstants.quizDuration,
     );
-    await tester.pumpWidget(buildQuizApp(state));
+    await tester.pumpWidget(await buildQuizApp(state));
 
     expect(find.text('Sample test question 1?'), findsOneWidget);
   });
@@ -115,7 +124,7 @@ void main() {
       selectedAnswers: List<int?>.filled(3, null),
       remainingTime: AppConstants.quizDuration,
     );
-    await tester.pumpWidget(buildQuizApp(state));
+    await tester.pumpWidget(await buildQuizApp(state));
 
     expect(find.text('1 / 3'), findsOneWidget);
   });
@@ -127,7 +136,7 @@ void main() {
       selectedAnswers: [null],
       remainingTime: AppConstants.quizDuration,
     );
-    await tester.pumpWidget(buildQuizApp(state));
+    await tester.pumpWidget(await buildQuizApp(state));
 
     // Tap answer button with label "2" (index 1).
     await tester.tap(find.text('2'));
@@ -149,7 +158,7 @@ void main() {
       selectedAnswers: [null, null],
       remainingTime: AppConstants.quizDuration,
     );
-    await tester.pumpWidget(buildQuizApp(state));
+    await tester.pumpWidget(await buildQuizApp(state));
 
     // Initially shows question 1.
     expect(find.text('Sample test question 1?'), findsOneWidget);
@@ -175,7 +184,7 @@ void main() {
       selectedAnswers: [null, null],
       remainingTime: AppConstants.quizDuration,
     );
-    await tester.pumpWidget(buildQuizApp(state));
+    await tester.pumpWidget(await buildQuizApp(state));
 
     // Initially shows question 2.
     expect(find.text('Sample test question 2?'), findsOneWidget);
@@ -188,4 +197,13 @@ void main() {
     // Now shows question 1.
     expect(find.text('Sample test question 1?'), findsOneWidget);
   });
+}
+
+/// Creates an in-memory [WrongAnswerRepository] for tests that don't need
+/// real wrong-answer data but must satisfy the constructor.
+Future<WrongAnswerRepository> _createTestWrongAnswerRepo() async {
+  final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+  final repo = WrongAnswerRepository(db);
+  await repo.initTable();
+  return repo;
 }

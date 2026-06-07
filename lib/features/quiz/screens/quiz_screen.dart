@@ -25,7 +25,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(quizControllerProvider.notifier).load(widget.config.level);
+      ref.read(quizControllerProvider.notifier).load(widget.config);
     });
   }
 
@@ -58,13 +58,18 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     }
 
     if (state.error != null) {
+      // In review mode, "重試" is pointless — show "回上一頁" instead.
+      final bool isReview = widget.config.mode == QuizMode.review;
+
       return Scaffold(
         body: ErrorView(
           message: '載入失敗：${state.error}',
-          icon: Icons.error_outline,
-          onRetry: () => ref
-              .read(quizControllerProvider.notifier)
-              .load(widget.config.level),
+          icon: isReview ? Icons.info_outline : Icons.error_outline,
+          buttonLabel: isReview ? '回上一頁' : null,
+          onRetry: isReview
+              ? () => Navigator.maybePop(context)
+              : () =>
+                  ref.read(quizControllerProvider.notifier).load(widget.config),
         ),
       );
     }
@@ -99,7 +104,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             // top bar
-            _buildStatusBar(state, minutes, seconds),
+            _buildStatusBar(state, minutes, seconds, widget.config.isTimed),
             const SizedBox(height: 20),
 
             // question text
@@ -170,8 +175,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     );
   }
 
-  /// top bar: question index, countdown timer, submit button
-  Widget _buildStatusBar(QuizState state, int minutes, int seconds) {
+  /// top bar: question index, countdown timer (if timed), submit button
+  Widget _buildStatusBar(
+      QuizState state, int minutes, int seconds, bool isTimed) {
     final controller = ref.read(quizControllerProvider.notifier);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -191,23 +197,24 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
             textAlign: TextAlign.center,
           ),
         ),
-        // countdown timer
-        Expanded(
-          child: Center(
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                color: AppTheme.warningRed,
-              ),
-              child: Text(
-                "$minutes:${seconds.toString().padLeft(2, '0')}",
-                style:
-                    const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        // countdown timer (hidden when not timed)
+        if (isTimed)
+          Expanded(
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  color: AppTheme.warningRed,
+                ),
+                child: Text(
+                  "$minutes:${seconds.toString().padLeft(2, '0')}",
+                  style: const TextStyle(
+                      fontSize: 20, fontWeight: FontWeight.bold),
+                ),
               ),
             ),
           ),
-        ),
         // submit button
         ElevatedButton(
           style: ElevatedButton.styleFrom(

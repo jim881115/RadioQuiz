@@ -1,17 +1,50 @@
 import 'package:flutter/material.dart';
 
 /// A reusable error view widget that displays an error message and an optional
-/// retry button.
+/// action button.
+///
+/// Simple usage (shows a "重試" button):
+/// ```dart
+/// ErrorView(message: '...', onRetry: () => retry())
+/// ```
+///
+/// Custom button label:
+/// ```dart
+/// ErrorView(message: '...', onRetry: () => pop(), buttonLabel: '回上一頁')
+/// ```
+///
+/// Fully custom action area (ignores [onRetry] and [buttonLabel]):
+/// ```dart
+/// ErrorView(
+///   message: '...',
+///   action: Row(children: [ElevatedButton(...), TextButton(...)]),
+/// )
+/// ```
 class ErrorView extends StatelessWidget {
+  /// The error message to display.
   final String message;
+
+  /// Called when the action button is tapped. When `null`, no default button
+  /// is shown (unless [action] is provided).
   final VoidCallback? onRetry;
+
+  /// Icon displayed above the message.
   final IconData icon;
+
+  /// Label for the action button. When `null`, defaults to `'重試'`.
+  final String? buttonLabel;
+
+  /// Fully custom action widget. When provided, [onRetry] and [buttonLabel]
+  /// are ignored.
+  final Widget? action;
 
   const ErrorView({
     super.key,
     required this.message,
     this.onRetry,
     this.icon = Icons.error_outline,
+    this.buttonLabel,
+    this.action,
   });
 
   @override
@@ -31,14 +64,16 @@ class ErrorView extends StatelessWidget {
                     color: Theme.of(context).colorScheme.onSurface,
                   ),
             ),
-            if (onRetry != null) ...[
-              const SizedBox(height: 24),
+            const SizedBox(height: 24),
+            // Custom action → use it; otherwise onRetry → default button.
+            if (action != null)
+              action!
+            else if (onRetry != null)
               ElevatedButton.icon(
                 onPressed: onRetry,
                 icon: const Icon(Icons.refresh),
-                label: const Text('重試'),
+                label: Text(buttonLabel ?? '重試'),
               ),
-            ],
           ],
         ),
       ),

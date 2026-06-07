@@ -3,10 +3,13 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:radioquiz/core/constants/app_constants.dart';
 import 'package:radioquiz/data/repositories/question_repository.dart';
 import 'package:radioquiz/data/repositories/image_repository.dart';
+import 'package:radioquiz/data/repositories/wrong_answer_repository.dart';
+import 'package:radioquiz/features/quiz/models/quiz_config.dart';
 import 'package:radioquiz/features/quiz/viewmodels/quiz_viewmodel.dart';
 
 void main() {
   late Database db;
+  late Database wrongDb;
   late QuestionRepository questionRepo;
   late QuizController controller;
 
@@ -65,18 +68,24 @@ void main() {
     db = await createTestDatabase();
     questionRepo = QuestionRepository.test(db);
 
+    // Create a separate in-memory database for wrong answers.
+    wrongDb = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+    final wrongAnswerRepo = WrongAnswerRepository(wrongDb);
+    await wrongAnswerRepo.initTable();
+
     // Seed the image cache so fetchImages returns data immediately.
     ImageRepository.resetCache();
     ImageRepository.seedCache(
         'level1', {'q1.png': 'assets/image/level1/q1.png'});
 
     final imageRepo = ImageRepository();
-    controller = QuizController(questionRepo, imageRepo);
+    controller = QuizController(questionRepo, imageRepo, wrongAnswerRepo);
   });
 
   tearDown(() async {
     controller.dispose();
     await db.close();
+    await wrongDb.close();
     ImageRepository.resetCache();
   });
 
@@ -101,7 +110,7 @@ void main() {
 
   group('QuizController.load', () {
     test('loads questions and sets isLoading to false on success', () async {
-      await controller.load('level1');
+      await controller.load(const QuizConfig(level: 'level1'));
 
       expect(controller.state.questions, isNotEmpty);
       expect(controller.state.isLoading, isFalse);
@@ -109,7 +118,7 @@ void main() {
     });
 
     test('creates selectedAnswers matching question count', () async {
-      await controller.load('level1');
+      await controller.load(const QuizConfig(level: 'level1'));
 
       expect(
         controller.state.selectedAnswers.length,
@@ -119,7 +128,7 @@ void main() {
     });
 
     test('sets remainingTime to quizDuration after loading', () async {
-      await controller.load('level1');
+      await controller.load(const QuizConfig(level: 'level1'));
 
       // Timer has started; value should be at most the initial duration.
       expect(controller.state.remainingTime,
@@ -133,7 +142,7 @@ void main() {
       // Use a level that has distribution rules but no table data won't fail,
       // because we created all three tables above. Instead, trigger a failure
       // by passing a level not in AppConstants.questionDistribution.
-      await controller.load('nonexistent');
+      await controller.load(const QuizConfig(level: 'nonexistent'));
 
       expect(controller.state.error, isNotNull);
       expect(controller.state.isLoading, isFalse);
@@ -143,7 +152,7 @@ void main() {
 
   group('QuizController navigation', () {
     setUp(() async {
-      await controller.load('level1');
+      await controller.load(const QuizConfig(level: 'level1'));
     });
 
     test('goToNext increments currentIndex', () {
@@ -182,7 +191,7 @@ void main() {
 
   group('QuizController answer selection', () {
     setUp(() async {
-      await controller.load('level1');
+      await controller.load(const QuizConfig(level: 'level1'));
     });
 
     test('selectAnswer records the chosen answer', () {
@@ -217,7 +226,7 @@ void main() {
 
   group('QuizController submit', () {
     setUp(() async {
-      await controller.load('level1');
+      await controller.load(const QuizConfig(level: 'level1'));
     });
 
     test('submit sets isCompleted to true', () {

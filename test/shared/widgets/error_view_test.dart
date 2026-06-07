@@ -12,9 +12,10 @@ void main() {
     expect(find.text('Something went wrong'), findsOneWidget);
   });
 
-  testWidgets('shows retry button when onRetry is provided', (tester) async {
+  testWidgets('shows default "重試" button when onRetry is provided',
+      (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Scaffold(
           body: ErrorView(message: 'Error', onRetry: _doNothing),
         ),
@@ -24,7 +25,7 @@ void main() {
     expect(find.text('重試'), findsOneWidget);
   });
 
-  testWidgets('does not show retry button when onRetry is null',
+  testWidgets('hides button when both onRetry and action are null',
       (tester) async {
     await tester.pumpWidget(
       const MaterialApp(home: Scaffold(body: ErrorView(message: 'Error'))),
@@ -33,8 +34,7 @@ void main() {
     expect(find.text('重試'), findsNothing);
   });
 
-  testWidgets('tapping retry button calls the onRetry callback',
-      (tester) async {
+  testWidgets('tapping default button calls onRetry callback', (tester) async {
     bool retryCalled = false;
 
     await tester.pumpWidget(
@@ -52,6 +52,43 @@ void main() {
     await tester.pump();
 
     expect(retryCalled, isTrue);
+  });
+
+  testWidgets('uses custom buttonLabel instead of default', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ErrorView(
+            message: 'Error',
+            onRetry: _doNothing,
+            buttonLabel: '回上一頁',
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('回上一頁'), findsOneWidget);
+    expect(find.text('重試'), findsNothing);
+  });
+
+  testWidgets('renders custom action widget instead of default button',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ErrorView(
+            message: 'Error',
+            action: ElevatedButton(
+              onPressed: _doNothing,
+              child: const Text('自訂按鈕'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('自訂按鈕'), findsOneWidget);
+    expect(find.text('重試'), findsNothing);
   });
 }
 
