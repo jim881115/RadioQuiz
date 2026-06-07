@@ -93,4 +93,24 @@ class QuestionRepository {
 
     return selectedQuestions;
   }
+
+  /// Fetches specific questions by their [questionId]s for the given [level].
+  ///
+  /// Used by the wrong-answer review flow to load full [Question] objects
+  /// from a list of known IDs. Returns questions in the same order as [ids]
+  /// when possible (limited by SQLite's IN-clause behaviour).
+  Future<List<Question>> fetchQuestionsByIds(
+      String level, List<int> ids) async {
+    if (_db == null) {
+      throw Exception("Database not initialized");
+    }
+    if (ids.isEmpty) return [];
+
+    final placeholders = ids.map((_) => '?').join(',');
+    final maps = await _db!.rawQuery(
+      "SELECT * FROM $level WHERE question_id IN ($placeholders)",
+      ids,
+    );
+    return maps.map((map) => Question.fromMap(map)).toList();
+  }
 }

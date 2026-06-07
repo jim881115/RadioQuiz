@@ -5,6 +5,7 @@ class AppConstants {
   static const String databaseName = 'questions.db';
   static const String imagePath = 'assets/image';
   static const String iconPath = 'assets/image/icon/radio_icon.svg';
+  static const String wrongAnswersTable = 'wrong_answers';
   static const int quizDuration = 40 * 60;
 
   /// Number of questions to draw from each category per level.

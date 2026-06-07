@@ -108,4 +108,23 @@ void main() {
       );
     });
   });
+
+  group('QuestionRepository.fetchQuestionsByIds', () {
+    test('returns questions matching the given IDs', () async {
+      final questions = await repository.fetchQuestions('level1');
+      final allIds = questions.map((q) => q.questionId).toList();
+      // Pick the first two IDs.
+      final targetIds = allIds.take(2).toList();
+
+      final result = await repository.fetchQuestionsByIds('level1', targetIds);
+
+      expect(result.length, 2);
+      expect(result.every((q) => targetIds.contains(q.questionId)), isTrue);
+    });
+
+    test('returns empty list when ids is empty', () async {
+      final result = await repository.fetchQuestionsByIds('level1', []);
+      expect(result, isEmpty);
+    });
+  });
 }
