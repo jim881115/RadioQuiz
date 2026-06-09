@@ -34,12 +34,11 @@ class _SilentQuizController extends QuizController {
 ///
 /// The [level] argument must match the argument passed to [QuizScreen].
 Future<ProviderScope> buildQuizApp(QuizState state,
-    {String level = 'level1'}) async {
+    {String level = 'level1', WrongAnswerRepository? wrongAnswerRepo}) async {
   final questionRepo = QuestionRepository();
   final imageRepo = ImageRepository();
-  final wrongAnswerRepo = await _createTestWrongAnswerRepo();
-  final controller =
-      _SilentQuizController(questionRepo, imageRepo, wrongAnswerRepo);
+  final repo = wrongAnswerRepo ?? await _createTestWrongAnswerRepo();
+  final controller = _SilentQuizController(questionRepo, imageRepo, repo);
 
   // ignore: invalid_use_of_protected_member
   controller.state = state;
@@ -78,9 +77,18 @@ Question sampleQuestion({int id = 1, int answerIndex = 0}) {
 }
 
 void main() {
+  late WrongAnswerRepository wrongAnswerRepo;
+
+  setUpAll(() async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    wrongAnswerRepo = await _createTestWrongAnswerRepo();
+  });
+
   testWidgets('shows CircularProgressIndicator when isLoading', (tester) async {
     final state = QuizState(isLoading: true, questions: []);
-    await tester.pumpWidget(await buildQuizApp(state));
+    await tester.pumpWidget(
+        await buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
   });
@@ -92,7 +100,8 @@ void main() {
       questions: [],
       error: 'Network error',
     );
-    await tester.pumpWidget(await buildQuizApp(state));
+    await tester.pumpWidget(
+        await buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
 
     expect(find.byType(ErrorView), findsOneWidget);
     expect(find.text('重試'), findsOneWidget);
@@ -109,7 +118,8 @@ void main() {
       selectedAnswers: List<int?>.filled(3, null),
       remainingTime: AppConstants.quizDuration,
     );
-    await tester.pumpWidget(await buildQuizApp(state));
+    await tester.pumpWidget(
+        await buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
 
     expect(find.text('Sample test question 1?'), findsOneWidget);
   });
@@ -124,7 +134,8 @@ void main() {
       selectedAnswers: List<int?>.filled(3, null),
       remainingTime: AppConstants.quizDuration,
     );
-    await tester.pumpWidget(await buildQuizApp(state));
+    await tester.pumpWidget(
+        await buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
 
     expect(find.text('1 / 3'), findsOneWidget);
   });
@@ -136,7 +147,8 @@ void main() {
       selectedAnswers: [null],
       remainingTime: AppConstants.quizDuration,
     );
-    await tester.pumpWidget(await buildQuizApp(state));
+    await tester.pumpWidget(
+        await buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
 
     // Tap answer button with label "2" (index 1).
     await tester.tap(find.text('2'));
@@ -158,7 +170,8 @@ void main() {
       selectedAnswers: [null, null],
       remainingTime: AppConstants.quizDuration,
     );
-    await tester.pumpWidget(await buildQuizApp(state));
+    await tester.pumpWidget(
+        await buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
 
     // Initially shows question 1.
     expect(find.text('Sample test question 1?'), findsOneWidget);
@@ -184,7 +197,8 @@ void main() {
       selectedAnswers: [null, null],
       remainingTime: AppConstants.quizDuration,
     );
-    await tester.pumpWidget(await buildQuizApp(state));
+    await tester.pumpWidget(
+        await buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
 
     // Initially shows question 2.
     expect(find.text('Sample test question 2?'), findsOneWidget);

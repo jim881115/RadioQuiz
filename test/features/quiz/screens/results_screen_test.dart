@@ -32,12 +32,13 @@ class _SilentResultsController extends QuizController {
 /// The app has two routes: `/` (Home) and `/results` (ResultsScreen).
 /// When [startAtHome] is true the app begins at `/`, otherwise at `/results`.
 Future<ProviderScope> buildResultsApp(QuizState state,
-    {String level = 'level1', bool startAtHome = false}) async {
+    {String level = 'level1',
+    bool startAtHome = false,
+    WrongAnswerRepository? wrongAnswerRepo}) async {
   final questionRepo = QuestionRepository();
   final imageRepo = ImageRepository();
-  final wrongAnswerRepo = await _createTestWrongAnswerRepo();
-  final controller =
-      _SilentResultsController(questionRepo, imageRepo, wrongAnswerRepo);
+  final repo = wrongAnswerRepo ?? await _createTestWrongAnswerRepo();
+  final controller = _SilentResultsController(questionRepo, imageRepo, repo);
 
   // ignore: invalid_use_of_protected_member
   controller.state = state;
@@ -73,6 +74,14 @@ Question makeQuestion({int id = 1, int answerIndex = 0}) {
 }
 
 void main() {
+  late WrongAnswerRepository wrongAnswerRepo;
+
+  setUpAll(() async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    wrongAnswerRepo = await _createTestWrongAnswerRepo();
+  });
+
   testWidgets('shows score 1 / 1 when all answers are correct', (tester) async {
     final questions = [makeQuestion(id: 1, answerIndex: 0)];
     final state = QuizState(
@@ -83,7 +92,8 @@ void main() {
       isCompleted: true,
     );
 
-    await tester.pumpWidget(await buildResultsApp(state));
+    await tester.pumpWidget(
+        await buildResultsApp(state, wrongAnswerRepo: wrongAnswerRepo));
 
     // Score row shows all correct.
     expect(find.textContaining('1 / 1'), findsOneWidget);
@@ -105,7 +115,8 @@ void main() {
       isCompleted: true,
     );
 
-    await tester.pumpWidget(await buildResultsApp(state));
+    await tester.pumpWidget(
+        await buildResultsApp(state, wrongAnswerRepo: wrongAnswerRepo));
 
     // Starts at question 1 (currentIndex=0), which is correct.
     expect(find.text('Test question 1?'), findsOneWidget);
@@ -126,7 +137,8 @@ void main() {
       isCompleted: true,
     );
 
-    await tester.pumpWidget(await buildResultsApp(state));
+    await tester.pumpWidget(
+        await buildResultsApp(state, wrongAnswerRepo: wrongAnswerRepo));
 
     // Tap question number "2" in the nav bar.
     final navBar = find.byType(QuestionNavBar);
@@ -147,7 +159,8 @@ void main() {
       isCompleted: true,
     );
 
-    await tester.pumpWidget(await buildResultsApp(state));
+    await tester.pumpWidget(
+        await buildResultsApp(state, wrongAnswerRepo: wrongAnswerRepo));
 
     expect(find.text('回主頁'), findsOneWidget);
   });
@@ -162,7 +175,8 @@ void main() {
       isCompleted: true,
     );
 
-    await tester.pumpWidget(await buildResultsApp(state));
+    await tester.pumpWidget(
+        await buildResultsApp(state, wrongAnswerRepo: wrongAnswerRepo));
 
     // Verify tapping the button completes without throwing.
     await tester.tap(find.text('回主頁'));
