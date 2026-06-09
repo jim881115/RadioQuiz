@@ -86,6 +86,10 @@ class QuizController extends StateNotifier<QuizState> {
   final WrongAnswerRepository wrongAnswerRepository;
   Timer? _timer;
 
+  /// Stores the level from the most recent [load] call, needed by
+  /// [_recordWrongAnswers] to know which level's wrong-answer table to update.
+  String _currentLevel = '';
+
   QuizController(
       this.questionRepository, this.imageRepository, this.wrongAnswerRepository)
       : super(const QuizState());
@@ -99,7 +103,10 @@ class QuizController extends StateNotifier<QuizState> {
 
   /// Loads questions for the given [config] using the appropriate loader.
   Future<void> load(QuizConfig config) async {
-    state = state.copyWith(isLoading: true, error: null, clearError: true);
+    _currentLevel = config.level;
+    // Reset isCompleted so a new session doesn't inherit the old finish state.
+    state = state.copyWith(
+        isLoading: true, isCompleted: false, error: null, clearError: true);
 
     try {
       final loader = _loaders[config.mode]!;
@@ -188,7 +195,22 @@ class QuizController extends StateNotifier<QuizState> {
 
   void submit() {
     _timer?.cancel();
+    _recordWrongAnswers();
     state = state.copyWith(isCompleted: true);
+  }
+
+  /// Persists each wrong answer to [wrongAnswerRepository].
+  void _recordWrongAnswers() {
+    for (int i = 0; i < state.questions.length; i++) {
+      final int? selected = state.selectedAnswers[i];
+      if (selected != null && selected != state.questions[i].answerIndex) {
+        wrongAnswerRepository.increment(
+          _currentLevel,
+          state.questions[i].questionId,
+          state.questions[i].type,
+        );
+      }
+    }
   }
 
   @override

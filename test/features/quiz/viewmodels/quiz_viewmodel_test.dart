@@ -247,4 +247,51 @@ void main() {
       expect(controller.state.isCompleted, isTrue);
     });
   });
+
+  group('QuizController wrong-answer recording', () {
+    setUp(() async {
+      await controller.load(const QuizConfig(level: 'level1'));
+      // Answer all questions.
+      for (int i = 0; i < controller.state.totalQuestions; i++) {
+        controller.goToQuestion(i);
+        controller.selectAnswer(0);
+      }
+    });
+
+    test('records wrong answers after submit', () async {
+      // Before submit, verify wrongDb is clean.
+      final firstQ = controller.state.questions[0];
+      final before = await WrongAnswerRepository(wrongDb)
+          .getWrongCount('level1', firstQ.questionId);
+      expect(before, 0);
+
+      controller.submit();
+
+      // After submit, wrong answers should be recorded.
+      final wrongRepo = WrongAnswerRepository(wrongDb);
+      int totalWrong = 0;
+      for (final q in controller.state.questions) {
+        final count = await wrongRepo.getWrongCount('level1', q.questionId);
+        if (count > 0) totalWrong++;
+      }
+      expect(totalWrong, greaterThan(0));
+    });
+
+    test('does not record when all answers are correct', () async {
+      // Override answers to be all correct.
+      for (int i = 0; i < controller.state.totalQuestions; i++) {
+        controller.goToQuestion(i);
+        final correctIndex = controller.state.questions[i].answerIndex;
+        controller.selectAnswer(correctIndex);
+      }
+
+      controller.submit();
+
+      final wrongRepo = WrongAnswerRepository(wrongDb);
+      for (final q in controller.state.questions) {
+        final count = await wrongRepo.getWrongCount('level1', q.questionId);
+        expect(count, 0);
+      }
+    });
+  });
 }
