@@ -19,38 +19,50 @@ class QuizScreen extends ConsumerStatefulWidget {
 }
 
 class _QuizScreenState extends ConsumerState<QuizScreen> {
+  final _sessionProvider = quizControllerProvider(Object());
   bool _navigated = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(quizControllerProvider.notifier).load(widget.config);
+      if (!mounted || ModalRoute.of(context)?.isActive == false) return;
+
+      ref.read(_sessionProvider.notifier).load(widget.config);
     });
   }
 
-  void _navigateToResults() {
+  void _navigateToResults(QuizState state) {
     if (_navigated) return;
     _navigated = true;
 
     Navigator.pushReplacementNamed(
       context,
       '/results',
-      arguments: widget.config.level,
+      arguments: (level: widget.config.level, state: state),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    // timeout force submit listener
-    ref.listen(quizControllerProvider, (QuizState? prev, QuizState next) {
+    ref.listen(_sessionProvider, (prev, next) {
       if (prev != null && !prev.isCompleted && next.isCompleted) {
-        _navigateToResults();
+        _navigateToResults(next);
       }
     });
 
-    final state = ref.watch(quizControllerProvider);
+    final state = ref.watch(_sessionProvider);
+    final controller = ref.read(_sessionProvider.notifier);
 
+    return PopScope<Object?>(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) controller.cancel();
+      },
+      child: _buildContent(state, controller),
+    );
+  }
+
+  Widget _buildContent(QuizState state, QuizController controller) {
     if (state.isLoading) {
       return const Scaffold(
         body: Center(child: CircularProgressIndicator()),
@@ -68,8 +80,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
           buttonLabel: isReview ? '回上一頁' : null,
           onRetry: isReview
               ? () => Navigator.maybePop(context)
-              : () =>
-                  ref.read(quizControllerProvider.notifier).load(widget.config),
+              : () => controller.load(widget.config),
         ),
       );
     }
@@ -84,7 +95,6 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     final minutes = state.remainingTime ~/ 60;
     final seconds = state.remainingTime % 60;
     final screenHeight = UIConstants().screenHeight;
-    final controller = ref.read(quizControllerProvider.notifier);
     final levelTitle =
         '${widget.config.level[0].toUpperCase()}${widget.config.level.substring(1)} Radio Quiz';
 
@@ -104,7 +114,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             // top bar
-            _buildStatusBar(state, minutes, seconds, widget.config.isTimed),
+            _buildStatusBar(state, minutes, seconds, controller),
             const SizedBox(height: 20),
 
             // question text
@@ -158,7 +168,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
             ),
 
             // answer buttons
-            _buildAnswerButtons(state),
+            _buildAnswerButtons(state, controller),
 
             const SizedBox(height: 8),
 
@@ -177,8 +187,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
 
   /// top bar: question index, countdown timer (if timed), submit button
   Widget _buildStatusBar(
-      QuizState state, int minutes, int seconds, bool isTimed) {
-    final controller = ref.read(quizControllerProvider.notifier);
+      QuizState state, int minutes, int seconds, QuizController controller) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -198,7 +207,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
           ),
         ),
         // countdown timer (hidden when not timed)
-        if (isTimed)
+        if (widget.config.isTimed)
           Expanded(
             child: Center(
               child: Container(
@@ -281,8 +290,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   }
 
   /// answer buttons (1~4)
-  Widget _buildAnswerButtons(QuizState state) {
-    final controller = ref.read(quizControllerProvider.notifier);
+  Widget _buildAnswerButtons(QuizState state, QuizController controller) {
     return Column(
       children: [
         GridView.builder(

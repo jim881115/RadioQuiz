@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:radioquiz/core/constants/ui_constants.dart';
 import 'package:radioquiz/core/theme/app_theme.dart';
 import 'package:radioquiz/data/models/question.dart';
@@ -8,16 +7,21 @@ import 'package:radioquiz/features/quiz/viewmodels/quiz_viewmodel.dart';
 import 'package:radioquiz/features/quiz/widgets/question_nav_bar.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-class ResultsScreen extends ConsumerStatefulWidget {
+class ResultsScreen extends StatefulWidget {
   final String level;
+  final QuizState quizState;
 
-  const ResultsScreen({super.key, required this.level});
+  const ResultsScreen({
+    super.key,
+    required this.level,
+    required this.quizState,
+  });
 
   @override
-  ConsumerState<ResultsScreen> createState() => _ResultsScreenState();
+  State<ResultsScreen> createState() => _ResultsScreenState();
 }
 
-class _ResultsScreenState extends ConsumerState<ResultsScreen> {
+class _ResultsScreenState extends State<ResultsScreen> {
   int _currentIndex = 0;
   int _correctCount = 0;
   late double _screenHeight;
@@ -31,7 +35,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
   }
 
   void _computeResults() {
-    final state = ref.read(quizControllerProvider);
+    final state = widget.quizState;
     _correctCount = 0;
 
     for (int i = 0; i < state.questions.length; i++) {
@@ -47,7 +51,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(quizControllerProvider);
+    final state = widget.quizState;
     _screenHeight = UIConstants().screenHeight;
 
     final Question currentQuestion = state.questions[_currentIndex];

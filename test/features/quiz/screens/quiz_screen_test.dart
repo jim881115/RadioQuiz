@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,13 +7,16 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:radioquiz/core/constants/app_constants.dart';
 import 'package:radioquiz/core/constants/ui_constants.dart';
 import 'package:radioquiz/data/models/question.dart';
+import 'package:radioquiz/data/models/wrong_answer_record.dart';
 import 'package:radioquiz/data/repositories/question_repository.dart';
 import 'package:radioquiz/data/repositories/image_repository.dart';
 import 'package:radioquiz/data/repositories/wrong_answer_repository.dart';
 import 'package:radioquiz/features/quiz/models/quiz_config.dart';
 import 'package:radioquiz/features/quiz/screens/quiz_screen.dart';
+import 'package:radioquiz/features/quiz/screens/results_screen.dart';
 import 'package:radioquiz/features/quiz/viewmodels/quiz_viewmodel.dart';
 import 'package:radioquiz/features/quiz/widgets/question_nav_bar.dart';
+import 'package:radioquiz/main.dart';
 import 'package:radioquiz/shared/widgets/error_view.dart';
 
 /// A [QuizController] that does nothing on [load], allowing tests to
@@ -33,19 +38,19 @@ class _SilentQuizController extends QuizController {
 /// whose state is pre-configured to [state].
 ///
 /// The [level] argument must match the argument passed to [QuizScreen].
-Future<ProviderScope> buildQuizApp(QuizState state,
-    {String level = 'level1', WrongAnswerRepository? wrongAnswerRepo}) async {
+ProviderScope buildQuizApp(QuizState state,
+    {String level = 'level1', required WrongAnswerRepository wrongAnswerRepo}) {
   final questionRepo = QuestionRepository();
   final imageRepo = ImageRepository();
-  final repo = wrongAnswerRepo ?? await _createTestWrongAnswerRepo();
-  final controller = _SilentQuizController(questionRepo, imageRepo, repo);
+  final controller =
+      _SilentQuizController(questionRepo, imageRepo, wrongAnswerRepo);
 
   // ignore: invalid_use_of_protected_member
   controller.state = state;
 
   return ProviderScope(
     overrides: [
-      quizControllerProvider.overrideWith((ref) => controller),
+      quizControllerProvider.overrideWith((ref, _) => controller),
     ],
     child: MaterialApp(
       home: Builder(
@@ -76,19 +81,135 @@ Question sampleQuestion({int id = 1, int answerIndex = 0}) {
   );
 }
 
+class _SessionQuestionRepository extends QuestionRepository {
+  _SessionQuestionRepository(this._nextQuestions);
+
+  final Future<List<Question>> Function() _nextQuestions;
+
+  @override
+  Future<List<Question>> fetchQuestions(String level) => _nextQuestions();
+
+  @override
+  Future<List<Question>> fetchQuestionsByIds(
+      String level, List<int> ids) async {
+    return ids.map((id) => sampleQuestion(id: id)).toList();
+  }
+}
+
+class _SessionWrongAnswerRepository extends WrongAnswerRepository {
+  _SessionWrongAnswerRepository(super.db);
+
+  @override
+  Future<List<WrongAnswerRecord>> getTopWrongQuestions(
+    String level, {
+    int limit = 10,
+  }) async {
+    return [
+      WrongAnswerRecord(
+        level: level,
+        questionId: 3,
+        category: 'Test Category',
+        wrongCount: 1,
+        lastWrongDate: DateTime(2025),
+      ),
+    ];
+  }
+}
+
 void main() {
   late WrongAnswerRepository wrongAnswerRepo;
+  late Database db;
 
   setUpAll(() async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
-    wrongAnswerRepo = await _createTestWrongAnswerRepo();
+    db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+    wrongAnswerRepo = WrongAnswerRepository(db);
+    await wrongAnswerRepo.initTable();
+  });
+
+  tearDownAll(() async => db.close());
+
+  Widget buildSessionApp(QuestionRepository questions) {
+    ImageRepository.seedCache('level1', {});
+    addTearDown(ImageRepository.resetCache);
+    return ProviderScope(
+      overrides: [
+        questionRepositoryProvider.overrideWithValue(questions),
+        wrongAnswerRepositoryProvider.overrideWithValue(
+          _SessionWrongAnswerRepository(db),
+        ),
+      ],
+      child: const QuizApp(),
+    );
+  }
+
+  for (final (label, questionId) in [('每日一練', 2), ('錯題複習', 3)]) {
+    testWidgets('leaving a timed exam keeps $label active', (tester) async {
+      var questionIdToLoad = 0;
+      await tester.pumpWidget(buildSessionApp(_SessionQuestionRepository(
+        () async => [sampleQuestion(id: ++questionIdToLoad)],
+      )));
+      await tester.tap(find.text('Level 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('一般考試'));
+      await tester.pumpAndSettle();
+      expect(find.text('40:00'), findsOneWidget);
+      await tester.tap(find.text('2'));
+      await tester.pump();
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(find.byType(ResultsScreen), findsNothing);
+      expect(find.text('Sample test question $questionId?'), findsOneWidget);
+      await tester.tap(find.text('結束作答'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('未作答'), findsOneWidget);
+      await tester.tap(find.text('是'));
+      await tester.pumpAndSettle();
+
+      final results = tester.widget<ResultsScreen>(find.byType(ResultsScreen));
+      expect(results.quizState.questions.single.questionId, questionId);
+      expect(results.quizState.selectedAnswers, [null]);
+    });
+  }
+
+  testWidgets('a load completed after leaving an exam cannot replace practice',
+      (tester) async {
+    final examQuestions = Completer<List<Question>>();
+    var loadingExam = true;
+    await tester.pumpWidget(buildSessionApp(_SessionQuestionRepository(() {
+      if (loadingExam) return examQuestions.future;
+      return Future.value([sampleQuestion(id: 2)]);
+    })));
+    await tester.tap(find.text('Level 1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('一般考試'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    loadingExam = false;
+    await tester.tap(find.text('每日一練'));
+    await tester.pumpAndSettle();
+    examQuestions.complete([sampleQuestion()]);
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(find.byType(ResultsScreen), findsNothing);
+    expect(find.text('Sample test question 2?'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('shows CircularProgressIndicator when isLoading', (tester) async {
     final state = QuizState(isLoading: true, questions: []);
-    await tester.pumpWidget(
-        await buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
+    await tester
+        .pumpWidget(buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
   });
@@ -100,8 +221,8 @@ void main() {
       questions: [],
       error: 'Network error',
     );
-    await tester.pumpWidget(
-        await buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
+    await tester
+        .pumpWidget(buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
 
     expect(find.byType(ErrorView), findsOneWidget);
     expect(find.text('重試'), findsOneWidget);
@@ -118,8 +239,8 @@ void main() {
       selectedAnswers: List<int?>.filled(3, null),
       remainingTime: AppConstants.quizDuration,
     );
-    await tester.pumpWidget(
-        await buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
+    await tester
+        .pumpWidget(buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
 
     expect(find.text('Sample test question 1?'), findsOneWidget);
   });
@@ -134,8 +255,8 @@ void main() {
       selectedAnswers: List<int?>.filled(3, null),
       remainingTime: AppConstants.quizDuration,
     );
-    await tester.pumpWidget(
-        await buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
+    await tester
+        .pumpWidget(buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
 
     expect(find.text('1 / 3'), findsOneWidget);
   });
@@ -147,8 +268,8 @@ void main() {
       selectedAnswers: [null],
       remainingTime: AppConstants.quizDuration,
     );
-    await tester.pumpWidget(
-        await buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
+    await tester
+        .pumpWidget(buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
 
     // Tap answer button with label "2" (index 1).
     await tester.tap(find.text('2'));
@@ -170,8 +291,8 @@ void main() {
       selectedAnswers: [null, null],
       remainingTime: AppConstants.quizDuration,
     );
-    await tester.pumpWidget(
-        await buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
+    await tester
+        .pumpWidget(buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
 
     // Initially shows question 1.
     expect(find.text('Sample test question 1?'), findsOneWidget);
@@ -197,8 +318,8 @@ void main() {
       selectedAnswers: [null, null],
       remainingTime: AppConstants.quizDuration,
     );
-    await tester.pumpWidget(
-        await buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
+    await tester
+        .pumpWidget(buildQuizApp(state, wrongAnswerRepo: wrongAnswerRepo));
 
     // Initially shows question 2.
     expect(find.text('Sample test question 2?'), findsOneWidget);
@@ -211,13 +332,4 @@ void main() {
     // Now shows question 1.
     expect(find.text('Sample test question 1?'), findsOneWidget);
   });
-}
-
-/// Creates an in-memory [WrongAnswerRepository] for tests that don't need
-/// real wrong-answer data but must satisfy the constructor.
-Future<WrongAnswerRepository> _createTestWrongAnswerRepo() async {
-  final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
-  final repo = WrongAnswerRepository(db);
-  await repo.initTable();
-  return repo;
 }

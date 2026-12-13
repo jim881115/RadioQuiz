@@ -7,8 +7,8 @@ import 'package:radioquiz/data/repositories/image_repository.dart';
 import 'package:radioquiz/data/repositories/wrong_answer_repository.dart';
 import 'package:radioquiz/features/quiz/models/quiz_config.dart';
 
-final quizControllerProvider =
-    StateNotifierProvider<QuizController, QuizState>((ref) {
+final quizControllerProvider = StateNotifierProvider.autoDispose
+    .family<QuizController, QuizState, Object>((ref, _) {
   final questionRepository = ref.read(questionRepositoryProvider);
   final imageRepository = ref.read(imageRepositoryProvider);
   final wrongAnswerRepository = ref.read(wrongAnswerRepositoryProvider);
@@ -85,6 +85,7 @@ class QuizController extends StateNotifier<QuizState> {
   final ImageRepository imageRepository;
   final WrongAnswerRepository wrongAnswerRepository;
   Timer? _timer;
+  Object? _loadRequest;
 
   /// Stores the level from the most recent [load] call, needed by
   /// [_recordWrongAnswers] to know which level's wrong-answer table to update.
@@ -103,18 +104,31 @@ class QuizController extends StateNotifier<QuizState> {
 
   /// Loads questions for the given [config] using the appropriate loader.
   Future<void> load(QuizConfig config) async {
+    cancel();
+    final request = Object();
+    _loadRequest = request;
     _currentLevel = config.level;
-    // Reset isCompleted so a new session doesn't inherit the old finish state.
-    state = state.copyWith(
-        isLoading: true, isCompleted: false, error: null, clearError: true);
+    state = const QuizState(isLoading: true);
 
     try {
       final loader = _loaders[config.mode]!;
-      state = await loader(config);
+      final loadedState = await loader(config);
+      if (_loadRequest != request) return;
+
+      state = loadedState;
       if (config.isTimed) _startTimer();
     } catch (e) {
+      if (_loadRequest != request) return;
+
       state = state.copyWith(isLoading: false, error: e.toString());
     }
+  }
+
+  /// Stops the countdown and discards any pending load result.
+  void cancel() {
+    _loadRequest = null;
+    _timer?.cancel();
+    _timer = null;
   }
 
   /// Standard timed exam: random questions per category.
@@ -215,7 +229,7 @@ class QuizController extends StateNotifier<QuizState> {
 
   @override
   void dispose() {
-    _timer?.cancel();
+    cancel();
     super.dispose();
   }
 }

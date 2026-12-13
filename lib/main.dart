@@ -62,8 +62,11 @@ class QuizApp extends StatelessWidget {
           return QuizScreen(config: config);
         },
         '/results': (context) {
-          final level = ModalRoute.of(context)!.settings.arguments as String;
-          return ResultsScreen(level: level);
+          final result = ModalRoute.of(context)!.settings.arguments as ({
+            String level,
+            QuizState state
+          });
+          return ResultsScreen(level: result.level, quizState: result.state);
         },
       },
     );
