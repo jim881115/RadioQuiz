@@ -5,6 +5,7 @@ import 'package:radioquiz/core/constants/app_constants.dart';
 import 'package:radioquiz/core/theme/app_theme.dart';
 import 'package:radioquiz/features/quiz/viewmodels/quiz_viewmodel.dart';
 import 'package:radioquiz/features/quiz/widgets/question_nav_bar.dart';
+import 'package:radioquiz/features/quiz/widgets/question_swipe_area.dart';
 import 'package:radioquiz/features/quiz/models/quiz_config.dart';
 import 'package:radioquiz/shared/widgets/error_view.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -202,62 +203,74 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            // top bar
-            _buildStatusBar(state, minutes, seconds, controller),
-            const SizedBox(height: 20),
-
-            // question text
-            SizedBox(
-              width: MediaQuery.of(context).size.width,
-              child: Text(
-                currentQuestion.question,
-                style: const TextStyle(fontSize: 18),
-                textAlign: TextAlign.justify,
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // question image (if exists)
-            if (currentQuestion.hasImage)
-              Image.asset(
-                state.imagePaths[currentQuestion.image] ?? '',
-                fit: BoxFit.contain,
-                height: screenHeight * 0.33,
-                width: double.infinity,
-              )
-            else
-              const SizedBox(height: 40),
-
-            // options
             Expanded(
-              child: ListView.builder(
-                itemCount: 4,
-                itemBuilder: (context, index) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 5),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          "${index + 1}. ",
-                          style: const TextStyle(fontSize: 16, height: 1.5),
-                        ),
-                        Expanded(
-                          child: Text(
-                            currentQuestion.options[index],
-                            style: const TextStyle(fontSize: 16, height: 1.3),
-                            textAlign: TextAlign.justify,
-                          ),
-                        ),
-                      ],
+              child: QuestionSwipeArea(
+                onPrevious: controller.goToPrevious,
+                onNext: controller.goToNext,
+                child: Column(
+                  children: [
+                    // top bar
+                    _buildStatusBar(state, minutes, seconds, controller),
+                    const SizedBox(height: 20),
+
+                    // question text
+                    SizedBox(
+                      width: MediaQuery.of(context).size.width,
+                      child: Text(
+                        currentQuestion.question,
+                        style: const TextStyle(fontSize: 18),
+                        textAlign: TextAlign.justify,
+                      ),
                     ),
-                  );
-                },
+                    const SizedBox(height: 20),
+
+                    // question image (if exists)
+                    if (currentQuestion.hasImage)
+                      Image.asset(
+                        state.imagePaths[currentQuestion.image] ?? '',
+                        fit: BoxFit.contain,
+                        height: screenHeight * 0.33,
+                        width: double.infinity,
+                      )
+                    else
+                      const SizedBox(height: 40),
+
+                    // options
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: 4,
+                        itemBuilder: (context, index) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 5),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  "${index + 1}. ",
+                                  style: const TextStyle(
+                                      fontSize: 16, height: 1.5),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    currentQuestion.options[index],
+                                    style: const TextStyle(
+                                        fontSize: 16, height: 1.3),
+                                    textAlign: TextAlign.justify,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+
+                    // answer buttons
+                    _buildAnswerButtons(state, controller),
+                  ],
+                ),
               ),
             ),
-
-            // answer buttons
-            _buildAnswerButtons(state, controller),
 
             const SizedBox(height: 8),
 

@@ -6,6 +6,7 @@ import 'package:radioquiz/core/constants/app_constants.dart';
 import 'package:radioquiz/features/quiz/models/quiz_config.dart';
 import 'package:radioquiz/features/quiz/viewmodels/quiz_viewmodel.dart';
 import 'package:radioquiz/features/quiz/widgets/question_nav_bar.dart';
+import 'package:radioquiz/features/quiz/widgets/question_swipe_area.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 class ResultsScreen extends StatefulWidget {
@@ -24,6 +25,12 @@ class ResultsScreen extends StatefulWidget {
 
 class _ResultsScreenState extends State<ResultsScreen> {
   int _currentIndex = 0;
+
+  void _goToQuestion(int index) {
+    if (index < 0 || index >= widget.quizState.totalQuestions) return;
+    setState(() => _currentIndex = index);
+  }
+
   int _correctCount = 0;
   late double _screenHeight;
   late int _passingScore;
@@ -150,75 +157,87 @@ class _ResultsScreenState extends State<ResultsScreen> {
             ),
             const SizedBox(height: 20),
 
-            // Question text
-            SizedBox(
-              width: MediaQuery.of(context).size.width,
-              child: Text(
-                currentQuestion.question,
-                style: const TextStyle(fontSize: 18),
-                textAlign: TextAlign.justify,
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // Image if present
-            if (currentQuestion.hasImage)
-              Image.asset(
-                state.imagePaths[currentQuestion.image] ?? '',
-                fit: BoxFit.contain,
-                height: _screenHeight * 0.25,
-                width: double.infinity,
-              )
-            else
-              const SizedBox(height: 40),
-
-            // Option list
             Expanded(
-              child: ListView.builder(
-                itemCount: currentQuestion.options.length,
-                itemBuilder: (context, index) {
-                  final bool isCorrect = index == currentQuestion.answerIndex;
-                  final bool isSelected = index == selectedAnswer;
-
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 5),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? (isCorrect
-                                ? AppTheme.correctGreenBg
-                                : AppTheme.wrongRedBg)
-                            : null,
-                        border: Border.all(
-                          color: isCorrect
-                              ? AppTheme.correctGreen
-                              : AppTheme.borderGrey,
-                          width: isCorrect ? 2 : 1,
-                        ),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(8.0),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              "${index + 1}. ",
-                              style: const TextStyle(fontSize: 16),
-                            ),
-                            Expanded(
-                              child: Text(
-                                currentQuestion.options[index],
-                                style: const TextStyle(fontSize: 16),
-                                textAlign: TextAlign.justify,
-                              ),
-                            ),
-                          ],
-                        ),
+              child: QuestionSwipeArea(
+                onPrevious: () => _goToQuestion(_currentIndex - 1),
+                onNext: () => _goToQuestion(_currentIndex + 1),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Question text
+                    SizedBox(
+                      width: MediaQuery.of(context).size.width,
+                      child: Text(
+                        currentQuestion.question,
+                        style: const TextStyle(fontSize: 18),
+                        textAlign: TextAlign.justify,
                       ),
                     ),
-                  );
-                },
+                    const SizedBox(height: 20),
+
+                    // Image if present
+                    if (currentQuestion.hasImage)
+                      Image.asset(
+                        state.imagePaths[currentQuestion.image] ?? '',
+                        fit: BoxFit.contain,
+                        height: _screenHeight * 0.25,
+                        width: double.infinity,
+                      )
+                    else
+                      const SizedBox(height: 40),
+
+                    // Option list
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: currentQuestion.options.length,
+                        itemBuilder: (context, index) {
+                          final bool isCorrect =
+                              index == currentQuestion.answerIndex;
+                          final bool isSelected = index == selectedAnswer;
+
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 5),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? (isCorrect
+                                        ? AppTheme.correctGreenBg
+                                        : AppTheme.wrongRedBg)
+                                    : null,
+                                border: Border.all(
+                                  color: isCorrect
+                                      ? AppTheme.correctGreen
+                                      : AppTheme.borderGrey,
+                                  width: isCorrect ? 2 : 1,
+                                ),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(8.0),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      "${index + 1}. ",
+                                      style: const TextStyle(fontSize: 16),
+                                    ),
+                                    Expanded(
+                                      child: Text(
+                                        currentQuestion.options[index],
+                                        style: const TextStyle(fontSize: 16),
+                                        textAlign: TextAlign.justify,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
 
@@ -228,13 +247,11 @@ class _ResultsScreenState extends State<ResultsScreen> {
               currentIndex: _currentIndex,
               answerStates: state.selectedAnswers,
               isCorrectAnswers: state.questions
-                  .map((q) => state.selectedAnswers[state.questions.indexOf(q)] == q.answerIndex)
+                  .map((q) =>
+                      state.selectedAnswers[state.questions.indexOf(q)] ==
+                      q.answerIndex)
                   .toList(),
-              onQuestionTap: (index) {
-                setState(() {
-                  _currentIndex = index;
-                });
-              },
+              onQuestionTap: _goToQuestion,
             ),
             const SizedBox(height: 20),
           ],

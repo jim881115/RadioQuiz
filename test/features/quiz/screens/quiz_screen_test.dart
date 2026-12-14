@@ -417,6 +417,36 @@ void main() {
     expect(find.text('Sample test question 1?'), findsOneWidget);
   });
 
+  testWidgets('swiping over answer buttons changes questions without answering',
+      (tester) async {
+    await tester.pumpWidget(buildQuizApp(
+      QuizState(
+        questions: [sampleQuestion(id: 1), sampleQuestion(id: 2)],
+        selectedAnswers: [null, null],
+      ),
+      wrongAnswerRepo: wrongAnswerRepo,
+    ));
+
+    final answerButton = find.widgetWithText(ElevatedButton, '2');
+    final nav = find.byType(QuestionNavBar);
+    for (final (offset, index) in [
+      (100.0, 0),
+      (-100.0, 1),
+      (-100.0, 1),
+      (100.0, 0),
+    ]) {
+      await tester.drag(answerButton, Offset(offset, 0));
+      await tester.pumpAndSettle();
+      final bar = tester.widget<QuestionNavBar>(nav);
+      expect(bar.currentIndex, index);
+      expect(bar.answerStates, [null, null]);
+    }
+
+    await tester.tap(answerButton);
+    await tester.pump();
+    expect(tester.widget<QuestionNavBar>(nav).answerStates, [1, null]);
+  });
+
   testWidgets('tapping a question number in the nav bar jumps to that question',
       (tester) async {
     final state = QuizState(

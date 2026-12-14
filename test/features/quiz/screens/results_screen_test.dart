@@ -102,6 +102,29 @@ void main() {
     expect(find.text('Test question 2?'), findsOneWidget);
   });
 
+  testWidgets('swiping options in results changes questions within bounds',
+      (tester) async {
+    await tester.pumpWidget(buildResultsApp(QuizState(
+      questions: [makeQuestion(id: 1), makeQuestion(id: 2)],
+      selectedAnswers: [0, null],
+      isCompleted: true,
+    )));
+
+    final nav = find.byType(QuestionNavBar);
+    for (final (offset, question) in [
+      (const Offset(100, 0), 1),
+      (const Offset(-100, 0), 2),
+      (const Offset(-100, 0), 2),
+      (const Offset(0, -100), 2),
+      (const Offset(100, 0), 1),
+    ]) {
+      await tester.drag(find.text('A1'), offset);
+      await tester.pumpAndSettle();
+      expect(find.text('Test question $question?'), findsOneWidget);
+      expect(tester.widget<QuestionNavBar>(nav).answerStates, [0, null]);
+    }
+  });
+
   testWidgets('shows "回主頁" button', (tester) async {
     final questions = [makeQuestion(id: 1, answerIndex: 0)];
     final state = QuizState(
