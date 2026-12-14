@@ -1,39 +1,43 @@
 # Radio Quiz - Amateur Radio License Practice App (Taiwan)
 
-This is a practice app for the **Taiwan Amateur Radio License Exam**, covering all levels 1、2 and 3. The app simulates the actual exam scenario by randomly selecting questions with the correct number of questions for each level. 
-
-### **Features**
-- **Complete Question Set**: Includes all questions for **Level 1, Level 2, and Level 3** exams.
-- **Realistic Simulation**: Randomized questions that mimic the actual exam format and number of questions.
-- **Review Mistakes**: After completing the quiz, you can review incorrect answers, showing the correct answers for better learning.
+Practice for Taiwan’s **Amateur Radio License Exam** with question banks for **Levels 1, 2, and 3**. Choose a timed exam simulation, a short daily practice session, or a review of previously missed questions.
 
 ---
 
 ## **App Interface and Functionality**
 
-### **Home Page**
-- Choose between **Level 1, Level 2, or Level 3** for the quiz.
-- Start the quiz simulation with a click on the desired level.
+### **Home and Practice Modes**
+
+Choose a level to see its exam question count, passing score, and time limit, then select a practice mode.
+
+| Mode | How it works |
+| --- | --- |
+| General Exam (一般考試) | Take a timed practice exam with randomly selected questions. Submitted exams save missed questions for that level. |
+| Daily Practice (每日一練) | Answer 10 questions without a timer. The app can include up to five previously missed questions and fills the remaining slots from the question bank. |
+| Wrong Answer Review (錯題複習) | Revisit saved mistakes without a timer. You can clear the selected level’s records from its settings menu. |
+
 <div align="center">
-  <img src="https://hackmd.io/_uploads/H184MAYs1g.jpg" alt="question page" width="25%" style="max-width: 25%;"/>
+  <img src="docs/screenshots/home.jpg" alt="Home screen with Levels 1, 2, and 3" width="30%" />
+  <img src="docs/screenshots/practice-modes.jpg" alt="Level 1 exam details and the three practice modes" width="30%" />
 </div>
 
 ### **Quiz Page**
-- Displays **current question number, remaining time, and a button to end the quiz**.
-- Shows the **question, related image (if any), and 4 possible options**.
-- Users can navigate between **previous and next questions** while selecting answers.
+
+- View the current question number, four answer choices, and any accompanying diagram. Timed exams also display a countdown.
+- Swipe left or right to move between questions, or tap a question number to jump directly to it. The navigation bar shows which questions you’ve answered.
+- The submission prompt shows how many questions are unanswered.
+
 <div align="center">
-  <img src="https://hackmd.io/_uploads/r1lwz0ts1g.jpg" alt="question page" width="25%" style="max-width: 25%;"/>
-  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="https://hackmd.io/_uploads/SJAIzAKskl.jpg" alt="question page with picture" width="25%" style="max-width: 25%;"/>
+  <img src="docs/screenshots/quiz.jpg" alt="Timed quiz with a text question and question navigation" width="30%" />
+  <img src="docs/screenshots/quiz-with-diagram.jpg" alt="Timed quiz with a circuit diagram and a selected answer" width="30%" />
 </div>
 
 ### **Results Page**
-- Displays the **number of correct and incorrect answers** and the passing standard for the selected level.
-- Lists **incorrect questions** with both the **incorrect choices and the correct answers**.
-- Users can review each mistake and navigate between questions, with an option to return to the home page for further practice.
+
+See how many questions you answered correctly and, for a general exam, the passing score. Use the color-coded question numbers to review any question and see the correct answer alongside your selection.
+
 <div align="center">
-  <img src="https://hackmd.io/_uploads/HJ2LfRYjkl.jpg" alt="question page" width="25%" style="max-width: 25%;"/>
+  <img src="docs/screenshots/results.jpg" alt="Quiz results with the score, passing threshold, and highlighted correct answer" width="30%" />
 </div>
 
 ---
@@ -41,7 +45,7 @@ This is a practice app for the **Taiwan Amateur Radio License Exam**, covering a
 ## **Tech Stack**
 - **Flutter** (Cross-platform development)
 - **Dart** (Programming language used for Flutter development)
-- **SQLite** (Storing questions data)
+- **SQLite** (Question banks and wrong-answer records)
 
 ---
 
