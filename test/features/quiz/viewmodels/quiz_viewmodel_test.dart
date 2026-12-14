@@ -229,22 +229,16 @@ void main() {
       await controller.load(const QuizConfig(level: 'level1'));
     });
 
-    test('submit sets isCompleted to true', () {
-      controller.submit();
+    test('submit sets isCompleted to true', () async {
+      await controller.submit();
       expect(controller.state.isCompleted, isTrue);
     });
 
-    test('selectAnswer is ignored after submit', () {
-      controller.submit();
+    test('selectAnswer is ignored after submit', () async {
+      await controller.submit();
       controller.selectAnswer(1);
       expect(controller.state.selectedAnswers[controller.state.currentIndex],
           isNull);
-    });
-
-    test('submit can be called multiple times without error', () {
-      controller.submit();
-      controller.submit();
-      expect(controller.state.isCompleted, isTrue);
     });
   });
 
@@ -265,13 +259,17 @@ void main() {
           .getWrongCount('level1', firstQ.questionId);
       expect(before, 0);
 
-      controller.submit();
+      final submitting = controller.submit();
+      await controller.submit();
+      await submitting;
+      await controller.submit();
 
       // After submit, wrong answers should be recorded.
       final wrongRepo = WrongAnswerRepository(wrongDb);
       int totalWrong = 0;
       for (final q in controller.state.questions) {
         final count = await wrongRepo.getWrongCount('level1', q.questionId);
+        expect(count, q.answerIndex == 0 ? 0 : 1);
         if (count > 0) totalWrong++;
       }
       expect(totalWrong, greaterThan(0));
@@ -285,7 +283,7 @@ void main() {
         controller.selectAnswer(correctIndex);
       }
 
-      controller.submit();
+      await controller.submit();
 
       final wrongRepo = WrongAnswerRepository(wrongDb);
       for (final q in controller.state.questions) {

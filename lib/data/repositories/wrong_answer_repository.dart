@@ -31,18 +31,31 @@ class WrongAnswerRepository {
   /// Increments the wrong count for the given [level]/[questionId].
   ///
   /// If no record exists yet, inserts one with `wrong_count = 1`.
-  /// Updates [lastWrongDate] to the current time on every call.
-  Future<void> increment(String level, int questionId, String category) async {
-    final now = DateTime.now().toIso8601String();
+  /// Updates the last wrong date to the current time on every call.
+  Future<void> increment(String level, int questionId, String category) =>
+      incrementAll(level, [(questionId: questionId, category: category)]);
 
-    await _db.rawInsert('''
+  /// Persists all wrong answers from one submission in a single transaction.
+  Future<void> incrementAll(
+    String level,
+    List<({int questionId, String category})> answers,
+  ) async {
+    if (answers.isEmpty) return;
+
+    final now = DateTime.now().toIso8601String();
+    final batch = _db.batch();
+
+    for (final answer in answers) {
+      batch.rawInsert('''
       INSERT INTO ${AppConstants.wrongAnswersTable}
         (level, question_id, category, wrong_count, last_wrong_date)
       VALUES (?, ?, ?, 1, ?)
       ON CONFLICT(level, question_id) DO UPDATE SET
         wrong_count = wrong_count + 1,
         last_wrong_date = ?
-    ''', [level, questionId, category, now, now]);
+    ''', [level, answer.questionId, answer.category, now, now]);
+    }
+    await batch.commit(noResult: true);
   }
 
   /// Returns the top [limit] questions with the highest wrong count for [level].

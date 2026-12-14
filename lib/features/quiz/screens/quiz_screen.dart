@@ -37,13 +37,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     if (_navigated) return;
     _navigated = true;
 
-    final navigator = Navigator.of(context);
-    final dialog = _confirmationDialog;
-    if (dialog != null && dialog.isActive) {
-      navigator.removeRoute(dialog);
-    }
-
-    navigator.pushReplacementNamed(
+    Navigator.of(context).pushReplacementNamed(
       '/results',
       arguments: (level: widget.config.level, state: state),
     );
@@ -66,9 +60,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     final confirmed = await _showConfirmation(
       (context) => AlertDialog(
         title: Text(isReview ? '離開錯題複習？' : '放棄本次作答？'),
-        content: Text(isReview
-            ? '離開後，本次複習的作答進度不會保留。'
-            : '這次作答不會計分，也不會記錄錯題。'),
+        content: Text(isReview ? '離開後，本次複習的作答進度不會保留。' : '這次作答不會計分，也不會記錄錯題。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -81,7 +73,12 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         ],
       ),
     );
-    if (!mounted || _navigated || confirmed != true) return;
+    if (!mounted ||
+        _navigated ||
+        confirmed != true ||
+        ref.read(_sessionProvider).isSubmitting) {
+      return;
+    }
 
     Navigator.pop(context);
   }
@@ -89,6 +86,11 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen(_sessionProvider, (prev, next) {
+      final dialog = _confirmationDialog;
+      if (next.isSubmitting && dialog != null && dialog.isActive) {
+        Navigator.of(context).removeRoute(dialog);
+      }
+
       if (prev != null && !prev.isCompleted && next.isCompleted) {
         _navigateToResults(next);
       }
@@ -98,11 +100,11 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     final controller = ref.read(_sessionProvider.notifier);
 
     return PopScope<Object?>(
-      canPop: state.questions.isEmpty,
+      canPop: state.questions.isEmpty && !state.isSubmitting,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) {
           controller.cancel();
-        } else {
+        } else if (!ref.read(_sessionProvider).isSubmitting) {
           _confirmAbandon();
         }
       },
@@ -111,6 +113,25 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   }
 
   Widget _buildContent(QuizState state, QuizController controller) {
+    if (state.isSubmitting) {
+      return const Scaffold(
+        body: Center(
+          child: CircularProgressIndicator(semanticsLabel: '正在結算作答'),
+        ),
+      );
+    }
+
+    if (state.submissionFailed) {
+      return Scaffold(
+        appBar: AppBar(leading: const BackButton()),
+        body: ErrorView(
+          message: '無法儲存錯題紀錄，請重新交卷。',
+          buttonLabel: '重新交卷',
+          onRetry: controller.submit,
+        ),
+      );
+    }
+
     if (state.isLoading) {
       return const Scaffold(
         body: Center(child: CircularProgressIndicator()),
@@ -339,7 +360,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         ],
       ),
     );
-    if (mounted && !_navigated && confirmed == true) controller.submit();
+    if (mounted && !_navigated && confirmed == true) {
+      await controller.submit();
+    }
   }
 
   /// answer buttons (1~4)

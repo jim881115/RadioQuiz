@@ -100,10 +100,16 @@ class _SessionWrongAnswerRepository extends WrongAnswerRepository {
   _SessionWrongAnswerRepository(super.db);
 
   int writtenWrongAnswers = 0;
+  Future<void>? pendingWrite;
 
   @override
-  Future<void> increment(String level, int questionId, String category) async {
-    writtenWrongAnswers++;
+  Future<void> incrementAll(
+    String level,
+    List<({int questionId, String category})> answers,
+  ) async {
+    if (answers.isEmpty) return;
+    await pendingWrite;
+    writtenWrongAnswers += answers.length;
   }
 
   @override
@@ -209,8 +215,7 @@ void main() {
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text(isReview ? '離開錯題複習？' : '放棄本次作答？'),
-          findsOneWidget);
+      expect(find.text(isReview ? '離開錯題複習？' : '放棄本次作答？'), findsOneWidget);
       if (isReview) {
         expect(find.text('離開後，本次複習的作答進度不會保留。'), findsOneWidget);
       }
@@ -237,7 +242,7 @@ void main() {
       () async => [sampleQuestion()],
     )));
     await openQuiz(tester, '一般考試');
-    await tester.tap(find.widgetWithText(ElevatedButton, '1'));
+    await tester.tap(find.widgetWithText(ElevatedButton, '2'));
     await tester.pump(Duration(seconds: AppConstants.quizDuration - 2));
     expect(find.text('0:02'), findsOneWidget);
 
@@ -245,18 +250,60 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('放棄本次作答？'), findsOneWidget);
 
+    final write = Completer<void>();
+    sessionWrongAnswerRepo.pendingWrite = write.future;
     await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(ResultsScreen), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await tester.binding.handlePopRoute();
+
+    write.complete();
     await tester.pumpAndSettle();
 
     expect(find.byType(AlertDialog), findsNothing);
     final results = tester.widget<ResultsScreen>(find.byType(ResultsScreen));
     expect(results.quizState.remainingTime, 0);
-    expect(results.quizState.selectedAnswers, [0]);
+    expect(results.quizState.selectedAnswers, [1]);
+    expect(sessionWrongAnswerRepo.writtenWrongAnswers, 1);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('選擇練習模式'), findsOneWidget);
     expect(find.byType(QuizScreen), findsNothing);
+  });
+
+  testWidgets(
+      'manual submission waits for storage and can retry a failed write',
+      (tester) async {
+    await tester.pumpWidget(buildSessionApp(_SessionQuestionRepository(
+      () async => [sampleQuestion()],
+    )));
+    await openQuiz(tester, '一般考試');
+    await tester.tap(find.widgetWithText(ElevatedButton, '2'));
+    await tester.pump();
+
+    final write = Completer<void>();
+    sessionWrongAnswerRepo.pendingWrite = write.future;
+    await tester.tap(find.text('結束作答'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('是'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: AppConstants.quizDuration));
+
+    expect(find.byType(ResultsScreen), findsNothing);
+    write.completeError(StateError('Write failed'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ResultsScreen), findsNothing);
+    expect(sessionWrongAnswerRepo.writtenWrongAnswers, 0);
+
+    sessionWrongAnswerRepo.pendingWrite = null;
+    await tester.tap(find.text('重新交卷'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ResultsScreen), findsOneWidget);
+    expect(sessionWrongAnswerRepo.writtenWrongAnswers, 1);
   });
 
   testWidgets('a load completed after leaving an exam cannot replace practice',

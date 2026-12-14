@@ -36,6 +36,8 @@ class QuizState {
   final List<int?> selectedAnswers;
   final int remainingTime;
   final bool isCompleted;
+  final bool isSubmitting;
+  final bool submissionFailed;
   final bool isLoading;
   final String? error;
 
@@ -46,6 +48,8 @@ class QuizState {
     this.selectedAnswers = const [],
     this.remainingTime = AppConstants.quizDuration,
     this.isCompleted = false,
+    this.isSubmitting = false,
+    this.submissionFailed = false,
     this.isLoading = false,
     this.error,
   });
@@ -57,6 +61,8 @@ class QuizState {
     List<int?>? selectedAnswers,
     int? remainingTime,
     bool? isCompleted,
+    bool? isSubmitting,
+    bool? submissionFailed,
     bool? isLoading,
     String? error,
     bool clearError = false,
@@ -68,6 +74,8 @@ class QuizState {
       selectedAnswers: selectedAnswers ?? this.selectedAnswers,
       remainingTime: remainingTime ?? this.remainingTime,
       isCompleted: isCompleted ?? this.isCompleted,
+      isSubmitting: isSubmitting ?? this.isSubmitting,
+      submissionFailed: submissionFailed ?? this.submissionFailed,
       isLoading: isLoading ?? this.isLoading,
       error: clearError ? null : error ?? this.error,
     );
@@ -88,7 +96,7 @@ class QuizController extends StateNotifier<QuizState> {
   Object? _loadRequest;
 
   /// Stores the level from the most recent [load] call, needed by
-  /// [_recordWrongAnswers] to know which level's wrong-answer table to update.
+  /// [submit] to know which level's wrong-answer table to update.
   String _currentLevel = '';
 
   QuizController(
@@ -183,15 +191,15 @@ class QuizController extends StateNotifier<QuizState> {
       if (state.remainingTime > 1) {
         state = state.copyWith(remainingTime: state.remainingTime - 1);
       } else {
-        // timeout
-        _timer?.cancel();
-        state = state.copyWith(remainingTime: 0, isCompleted: true);
+        unawaited(submit(timedOut: true));
       }
     });
   }
 
   void selectAnswer(int index) {
-    if (state.isCompleted) return;
+    if (state.isCompleted || state.isSubmitting || state.submissionFailed) {
+      return;
+    }
     final updated = [...state.selectedAnswers];
     updated[state.currentIndex] = index;
     state = state.copyWith(selectedAnswers: updated);
@@ -207,23 +215,48 @@ class QuizController extends StateNotifier<QuizState> {
 
   void goToPrevious() => goToQuestion(state.currentIndex - 1);
 
-  void submit() {
-    _timer?.cancel();
-    _recordWrongAnswers();
-    state = state.copyWith(isCompleted: true);
-  }
+  Future<void> submit({bool timedOut = false}) async {
+    final request = _loadRequest;
+    if (request == null ||
+        state.isLoading ||
+        state.error != null ||
+        state.isSubmitting ||
+        state.isCompleted) {
+      return;
+    }
 
-  /// Persists each wrong answer to [wrongAnswerRepository].
-  void _recordWrongAnswers() {
-    for (int i = 0; i < state.questions.length; i++) {
-      final int? selected = state.selectedAnswers[i];
-      if (selected != null && selected != state.questions[i].answerIndex) {
-        wrongAnswerRepository.increment(
-          _currentLevel,
-          state.questions[i].questionId,
-          state.questions[i].type,
+    _timer?.cancel();
+    _timer = null;
+    final level = _currentLevel;
+    final submission = state.copyWith(
+      remainingTime: timedOut ? 0 : state.remainingTime,
+      isSubmitting: true,
+      submissionFailed: false,
+    );
+    state = submission;
+
+    final wrongAnswers = <({int questionId, String category})>[];
+    for (final (index, question) in submission.questions.indexed) {
+      final selected = submission.selectedAnswers[index];
+      if (selected != null && selected != question.answerIndex) {
+        wrongAnswers.add(
+          (questionId: question.questionId, category: question.type),
         );
       }
+    }
+
+    try {
+      await wrongAnswerRepository.incrementAll(level, wrongAnswers);
+    } catch (_) {
+      if (_loadRequest == request) {
+        state =
+            submission.copyWith(isSubmitting: false, submissionFailed: true);
+      }
+      return;
+    }
+
+    if (_loadRequest == request) {
+      state = submission.copyWith(isSubmitting: false, isCompleted: true);
     }
   }
 
