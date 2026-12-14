@@ -99,6 +99,13 @@ class _SessionQuestionRepository extends QuestionRepository {
 class _SessionWrongAnswerRepository extends WrongAnswerRepository {
   _SessionWrongAnswerRepository(super.db);
 
+  int writtenWrongAnswers = 0;
+
+  @override
+  Future<void> increment(String level, int questionId, String category) async {
+    writtenWrongAnswers++;
+  }
+
   @override
   Future<List<WrongAnswerRecord>> getTopWrongQuestions(
     String level, {
@@ -118,6 +125,7 @@ class _SessionWrongAnswerRepository extends WrongAnswerRepository {
 
 void main() {
   late WrongAnswerRepository wrongAnswerRepo;
+  late _SessionWrongAnswerRepository sessionWrongAnswerRepo;
   late Database db;
 
   setUpAll(() async {
@@ -126,6 +134,10 @@ void main() {
     db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
     wrongAnswerRepo = WrongAnswerRepository(db);
     await wrongAnswerRepo.initTable();
+  });
+
+  setUp(() {
+    sessionWrongAnswerRepo = _SessionWrongAnswerRepository(db);
   });
 
   tearDownAll(() async => db.close());
@@ -137,11 +149,18 @@ void main() {
       overrides: [
         questionRepositoryProvider.overrideWithValue(questions),
         wrongAnswerRepositoryProvider.overrideWithValue(
-          _SessionWrongAnswerRepository(db),
+          sessionWrongAnswerRepo,
         ),
       ],
       child: const QuizApp(),
     );
+  }
+
+  Future<void> openQuiz(WidgetTester tester, String label) async {
+    await tester.tap(find.text('Level 1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
   }
 
   for (final (label, questionId) in [('每日一練', 2), ('錯題複習', 3)]) {
@@ -150,15 +169,14 @@ void main() {
       await tester.pumpWidget(buildSessionApp(_SessionQuestionRepository(
         () async => [sampleQuestion(id: ++questionIdToLoad)],
       )));
-      await tester.tap(find.text('Level 1'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('一般考試'));
-      await tester.pumpAndSettle();
+      await openQuiz(tester, '一般考試');
       expect(find.text('40:00'), findsOneWidget);
       await tester.tap(find.text('2'));
       await tester.pump();
 
       await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('放棄作答'));
       await tester.pumpAndSettle();
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
@@ -177,6 +195,69 @@ void main() {
       expect(results.quizState.selectedAnswers, [null]);
     });
   }
+
+  for (final label in ['一般考試', '每日一練', '錯題複習']) {
+    testWidgets('$label requires confirmation before abandoning an active quiz',
+        (tester) async {
+      final isReview = label == '錯題複習';
+      await tester.pumpWidget(buildSessionApp(_SessionQuestionRepository(
+        () async => [sampleQuestion()],
+      )));
+      await openQuiz(tester, label);
+      await tester.tap(find.text('2'));
+      await tester.pump();
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text(isReview ? '離開錯題複習？' : '放棄本次作答？'),
+          findsOneWidget);
+      if (isReview) {
+        expect(find.text('離開後，本次複習的作答進度不會保留。'), findsOneWidget);
+      }
+      await tester.tap(find.text(isReview ? '繼續複習' : '繼續作答'));
+      await tester.pumpAndSettle();
+
+      final navBar = tester.widget<QuestionNavBar>(find.byType(QuestionNavBar));
+      expect(navBar.answerStates, [1]);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(isReview ? '離開複習' : '放棄作答'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('選擇練習模式'), findsOneWidget);
+      expect(find.byType(QuizScreen), findsNothing);
+      expect(find.byType(ResultsScreen), findsNothing);
+      expect(sessionWrongAnswerRepo.writtenWrongAnswers, 0);
+    });
+  }
+
+  testWidgets('time runs out while the abandon dialog is open', (tester) async {
+    await tester.pumpWidget(buildSessionApp(_SessionQuestionRepository(
+      () async => [sampleQuestion()],
+    )));
+    await openQuiz(tester, '一般考試');
+    await tester.tap(find.widgetWithText(ElevatedButton, '1'));
+    await tester.pump(Duration(seconds: AppConstants.quizDuration - 2));
+    expect(find.text('0:02'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('放棄本次作答？'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsNothing);
+    final results = tester.widget<ResultsScreen>(find.byType(ResultsScreen));
+    expect(results.quizState.remainingTime, 0);
+    expect(results.quizState.selectedAnswers, [0]);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('選擇練習模式'), findsOneWidget);
+    expect(find.byType(QuizScreen), findsNothing);
+  });
 
   testWidgets('a load completed after leaving an exam cannot replace practice',
       (tester) async {

@@ -20,6 +20,7 @@ class QuizScreen extends ConsumerStatefulWidget {
 
 class _QuizScreenState extends ConsumerState<QuizScreen> {
   final _sessionProvider = quizControllerProvider(Object());
+  DialogRoute<bool>? _confirmationDialog;
   bool _navigated = false;
 
   @override
@@ -36,11 +37,53 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     if (_navigated) return;
     _navigated = true;
 
-    Navigator.pushReplacementNamed(
-      context,
+    final navigator = Navigator.of(context);
+    final dialog = _confirmationDialog;
+    if (dialog != null && dialog.isActive) {
+      navigator.removeRoute(dialog);
+    }
+
+    navigator.pushReplacementNamed(
       '/results',
       arguments: (level: widget.config.level, state: state),
     );
+  }
+
+  Future<bool?> _showConfirmation(WidgetBuilder builder) async {
+    if (_confirmationDialog != null || _navigated) return null;
+
+    final dialog = DialogRoute<bool>(context: context, builder: builder);
+    _confirmationDialog = dialog;
+    try {
+      return await Navigator.of(context).push(dialog);
+    } finally {
+      _confirmationDialog = null;
+    }
+  }
+
+  Future<void> _confirmAbandon() async {
+    final isReview = widget.config.mode == QuizMode.review;
+    final confirmed = await _showConfirmation(
+      (context) => AlertDialog(
+        title: Text(isReview ? '離開錯題複習？' : '放棄本次作答？'),
+        content: Text(isReview
+            ? '離開後，本次複習的作答進度不會保留。'
+            : '這次作答不會計分，也不會記錄錯題。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(isReview ? '繼續複習' : '繼續作答'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(isReview ? '離開複習' : '放棄作答'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || _navigated || confirmed != true) return;
+
+    Navigator.pop(context);
   }
 
   @override
@@ -55,8 +98,13 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     final controller = ref.read(_sessionProvider.notifier);
 
     return PopScope<Object?>(
+      canPop: state.questions.isEmpty,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) controller.cancel();
+        if (didPop) {
+          controller.cancel();
+        } else {
+          _confirmAbandon();
+        }
       },
       child: _buildContent(state, controller),
     );
@@ -100,12 +148,20 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        automaticallyImplyLeading: false,
-        leadingWidth: UIConstants().screenWidth * 0.2,
-        leading: SvgPicture.asset(AppConstants.iconPath),
-        title: Text(
-          levelTitle,
-          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+        leading: const BackButton(),
+        title: Row(
+          children: [
+            SvgPicture.asset(AppConstants.iconPath, width: 32, height: 32),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                levelTitle,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
         ),
       ),
       body: Padding(
@@ -233,7 +289,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               borderRadius: BorderRadius.circular(8),
             ),
           ),
-          onPressed: () => _showSubmitDialog(context, state, controller),
+          onPressed: () => _showSubmitDialog(state, controller),
           child: const Text(
             "結束作答",
             style: TextStyle(
@@ -245,11 +301,10 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   }
 
   /// submit check dialog
-  void _showSubmitDialog(
-      BuildContext context, QuizState state, QuizController controller) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
+  Future<void> _showSubmitDialog(
+      QuizState state, QuizController controller) async {
+    final confirmed = await _showConfirmation(
+      (context) => AlertDialog(
         title: const Text("提醒"),
         content: Text(
           state.hasUnanswered
@@ -266,10 +321,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                   style: TextButton.styleFrom(
                     textStyle: const TextStyle(fontSize: 24),
                   ),
-                  onPressed: () {
-                    Navigator.pop(context);
-                    controller.submit();
-                  },
+                  onPressed: () => Navigator.pop(context, true),
                   child: const Text("是"),
                 ),
               ),
@@ -287,6 +339,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
         ],
       ),
     );
+    if (mounted && !_navigated && confirmed == true) controller.submit();
   }
 
   /// answer buttons (1~4)
