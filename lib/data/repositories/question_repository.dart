@@ -97,6 +97,30 @@ class QuestionRepository {
     return selectedQuestions;
   }
 
+  /// Samples distinct questions from [level], excluding already chosen IDs.
+  Future<List<Question>> fetchRandomQuestions(
+    String level, {
+    required int limit,
+    required List<int> excludedIds,
+  }) async {
+    final db = _db;
+    if (db == null) throw Exception("Database not initialized");
+    if (!AppConstants.questionDistribution.containsKey(level)) {
+      throw Exception("Invalid level: $level");
+    }
+
+    final placeholders = List.filled(excludedIds.length, '?').join(',');
+    final maps = await db.query(
+      level,
+      where: excludedIds.isEmpty ? null : 'question_id NOT IN ($placeholders)',
+      whereArgs: excludedIds.isEmpty ? null : excludedIds,
+      groupBy: 'question_id',
+      orderBy: 'RANDOM()',
+      limit: limit,
+    );
+    return maps.map(Question.fromMap).toList();
+  }
+
   /// Fetches specific questions by their [questionId]s for the given [level].
   ///
   /// Used by the wrong-answer review flow to load full [Question] objects

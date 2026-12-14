@@ -58,6 +58,29 @@ class WrongAnswerRepository {
     await batch.commit(noResult: true);
   }
 
+  /// Counts distinct wrong-answer records for [level].
+  Future<int> countForLevel(String level) async {
+    final rows = await _db.rawQuery(
+      'SELECT COUNT(*) FROM ${AppConstants.wrongAnswersTable} WHERE level = ?',
+      [level],
+    );
+    return Sqflite.firstIntValue(rows) ?? 0;
+  }
+
+  /// Samples wrong questions for [level] without replacement.
+  Future<List<int>> getRandomWrongQuestionIds(String level,
+      {int limit = 10}) async {
+    final rows = await _db.query(
+      AppConstants.wrongAnswersTable,
+      columns: ['question_id'],
+      where: 'level = ?',
+      whereArgs: [level],
+      orderBy: 'RANDOM()',
+      limit: limit,
+    );
+    return rows.map((row) => row['question_id'] as int).toList();
+  }
+
   /// Returns the top [limit] questions with the highest wrong count for [level].
   Future<List<WrongAnswerRecord>> getTopWrongQuestions(
     String level, {

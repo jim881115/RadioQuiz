@@ -148,6 +148,36 @@ void main() {
       expect(controller.state.isLoading, isFalse);
       expect(controller.state.questions, isEmpty);
     });
+
+    for (final recordedCount in [0, 2, 7]) {
+      test(
+          'daily practice fills ten unique questions with $recordedCount wrong records',
+          () async {
+        final bank = await questionRepo.fetchQuestions('level1');
+        final recorded =
+            bank.take(recordedCount).map((q) => q.questionId).toSet();
+        await WrongAnswerRepository(wrongDb).incrementAll('level1', [
+          for (final id in recorded) (questionId: id, category: 'Test'),
+        ]);
+
+        await controller.load(const QuizConfig(
+          level: 'level1',
+          mode: QuizMode.daily,
+          isTimed: false,
+        ));
+
+        final ids =
+            controller.state.questions.map((q) => q.questionId).toList();
+        final wrongQuota = recordedCount < 5 ? recordedCount : 5;
+        expect(ids, hasLength(10));
+        expect(ids.toSet(), hasLength(10));
+        expect(ids.where(recorded.contains).length,
+            greaterThanOrEqualTo(wrongQuota));
+        if (recordedCount <= 5) {
+          expect(ids.where(recorded.contains), hasLength(recordedCount));
+        }
+      });
+    }
   });
 
   group('QuizController navigation', () {

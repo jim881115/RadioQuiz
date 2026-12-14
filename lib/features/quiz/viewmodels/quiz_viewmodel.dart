@@ -35,6 +35,10 @@ final wrongAnswerRepositoryProvider = Provider<WrongAnswerRepository>((ref) {
       'wrongAnswerRepository must be overridden in main()');
 });
 
+final wrongAnswerCountProvider = FutureProvider.autoDispose.family<int, String>(
+  (ref, level) => ref.watch(wrongAnswerRepositoryProvider).countForLevel(level),
+);
+
 class QuizState {
   final List<Question> questions;
   final Map<String, String> imagePaths;
@@ -174,31 +178,52 @@ class QuizController extends StateNotifier<QuizState> {
     );
   }
 
-  /// Daily practice: random 10 questions, no timer.
+  /// Daily practice: sample up to five wrong questions and fill from the bank.
   Future<QuizState> _loadDaily(QuizConfig config) async {
-    final questions = await questionRepository.fetchQuestions(config.level);
-    final dailyQuestions = questions.take(10).toList();
-    final imagePaths = await imageRepository.fetchImages(config.level);
-
-    return QuizState(
-      questions: dailyQuestions,
-      imagePaths: imagePaths,
-      selectedAnswers: List<int?>.filled(dailyQuestions.length, null),
-      remainingTime: 0,
+    final level = config.level;
+    final ids = await wrongAnswerRepository.getRandomWrongQuestionIds(
+      level,
+      limit: 5,
     );
+    final wrongQuestions = await _fetchQuestionsInOrder(level, ids);
+    final bankQuestions = await questionRepository.fetchRandomQuestions(
+      level,
+      limit: AppConstants.dailyPracticeQuestionCount - wrongQuestions.length,
+      excludedIds:
+          wrongQuestions.map((question) => question.questionId).toList(),
+    );
+    final questions = [...wrongQuestions, ...bankQuestions]..shuffle();
+    if (questions.isEmpty) throw Exception('題庫沒有可用的題目');
+
+    return _buildPracticeState(level, questions);
   }
 
   /// Wrong-answer review: load questions from wrong-answer records.
   Future<QuizState> _loadReview(QuizConfig config) async {
     final records =
         await wrongAnswerRepository.getTopWrongQuestions(config.level);
-    final ids = records.map((r) => r.questionId).toList();
-    if (ids.isEmpty) {
-      throw Exception('沒有錯題可複習');
+    final questions = await _fetchQuestionsInOrder(
+      config.level,
+      records.map((record) => record.questionId).toList(),
+    );
+    if (questions.isEmpty) {
+      throw Exception('沒有錯題紀錄，請先進行一般考試');
     }
-    final questions =
-        await questionRepository.fetchQuestionsByIds(config.level, ids);
-    final imagePaths = await imageRepository.fetchImages(config.level);
+    return _buildPracticeState(config.level, questions);
+  }
+
+  Future<List<Question>> _fetchQuestionsInOrder(
+      String level, List<int> ids) async {
+    final fetched = await questionRepository.fetchQuestionsByIds(level, ids);
+    final questionsById = {
+      for (final question in fetched) question.questionId: question
+    };
+    return ids.map((id) => questionsById[id]).whereType<Question>().toList();
+  }
+
+  Future<QuizState> _buildPracticeState(
+      String level, List<Question> questions) async {
+    final imagePaths = await imageRepository.fetchImages(level);
 
     return QuizState(
       questions: questions,

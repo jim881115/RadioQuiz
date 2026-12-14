@@ -94,6 +94,14 @@ class _SessionQuestionRepository extends QuestionRepository {
       String level, List<int> ids) async {
     return ids.map((id) => sampleQuestion(id: id)).toList();
   }
+
+  @override
+  Future<List<Question>> fetchRandomQuestions(
+    String level, {
+    required int limit,
+    required List<int> excludedIds,
+  }) async =>
+      [];
 }
 
 class _SessionWrongAnswerRepository extends WrongAnswerRepository {
@@ -101,6 +109,14 @@ class _SessionWrongAnswerRepository extends WrongAnswerRepository {
 
   int writtenWrongAnswers = 0;
   Future<void>? pendingWrite;
+
+  @override
+  Future<int> countForLevel(String level) async => 1;
+
+  @override
+  Future<List<int>> getRandomWrongQuestionIds(String level,
+          {int limit = 10}) async =>
+      [2];
 
   @override
   Future<void> incrementAll(

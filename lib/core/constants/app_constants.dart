@@ -7,6 +7,7 @@ class AppConstants {
   static const String iconPath = 'assets/image/icon/radio_icon.svg';
   static const String wrongAnswersTable = 'wrong_answers';
   static const int quizDuration = 40 * 60;
+  static const int dailyPracticeQuestionCount = 10;
 
   /// Number of questions to draw from each category per level.
   ///

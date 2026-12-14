@@ -66,13 +66,28 @@ void main() {
 
     test('resetLevel removes all records for the given level', () async {
       await repository.increment('level1', 1, '法規');
+      await repository.increment('level1', 1, '法規');
       await repository.increment('level2', 1, '法規');
 
+      expect(await repository.countForLevel('level1'), 1);
       await repository.resetLevel('level1');
 
-      expect(await repository.getWrongCount('level1', 1), 0);
-      // level2 records should still exist.
+      expect(await repository.countForLevel('level1'), 0);
+      expect(await repository.getRandomWrongQuestionIds('level1'), isEmpty);
       expect(await repository.getWrongCount('level2', 1), 1);
+    });
+
+    test('samples up to ten distinct wrong questions from the selected level',
+        () async {
+      await repository.incrementAll('level1', [
+        for (var id = 1; id <= 12; id++) (questionId: id, category: '法規'),
+      ]);
+      await repository.increment('level2', 13, '法規');
+
+      final sample = await repository.getRandomWrongQuestionIds('level1');
+      expect(sample.toSet(), hasLength(10));
+      expect(sample.every((id) => id >= 1 && id <= 12), isTrue);
+      expect(await repository.getRandomWrongQuestionIds('level2'), [13]);
     });
   });
 }
