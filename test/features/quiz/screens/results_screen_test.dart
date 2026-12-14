@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:radioquiz/core/constants/ui_constants.dart';
 import 'package:radioquiz/data/models/question.dart';
+import 'package:radioquiz/features/quiz/models/quiz_config.dart';
 import 'package:radioquiz/features/quiz/screens/results_screen.dart';
 import 'package:radioquiz/features/quiz/viewmodels/quiz_viewmodel.dart';
 import 'package:radioquiz/features/quiz/widgets/question_nav_bar.dart';
@@ -13,7 +14,10 @@ MaterialApp buildResultsApp(QuizState state) {
       '/': (context) => const Scaffold(body: Center(child: Text('Home'))),
       '/results': (context) {
         UIConstants().init(context);
-        return ResultsScreen(level: 'level1', quizState: state);
+        return ResultsScreen(
+          config: const QuizConfig(level: 'level1'),
+          quizState: state,
+        );
       },
     },
   );
@@ -47,6 +51,7 @@ void main() {
 
     // Score row shows all correct.
     expect(find.textContaining('1 / 1'), findsOneWidget);
+    expect(find.text('合格標準: 40 題'), findsOneWidget);
     // All questions are shown for review (not a separate congrats page).
     expect(find.text('Test question 1?'), findsOneWidget);
   });

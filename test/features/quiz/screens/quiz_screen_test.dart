@@ -197,6 +197,9 @@ void main() {
       await tester.pumpAndSettle();
 
       final results = tester.widget<ResultsScreen>(find.byType(ResultsScreen));
+      expect(find.text('Quiz Results'), findsOneWidget);
+      expect(find.text('答對題數: 0 / 1', findRichText: true), findsOneWidget);
+      expect(find.textContaining('合格標準'), findsNothing);
       expect(results.quizState.questions.single.questionId, questionId);
       expect(results.quizState.selectedAnswers, [null]);
     });

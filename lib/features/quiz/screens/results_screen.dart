@@ -3,17 +3,18 @@ import 'package:radioquiz/core/constants/ui_constants.dart';
 import 'package:radioquiz/core/theme/app_theme.dart';
 import 'package:radioquiz/data/models/question.dart';
 import 'package:radioquiz/core/constants/app_constants.dart';
+import 'package:radioquiz/features/quiz/models/quiz_config.dart';
 import 'package:radioquiz/features/quiz/viewmodels/quiz_viewmodel.dart';
 import 'package:radioquiz/features/quiz/widgets/question_nav_bar.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 class ResultsScreen extends StatefulWidget {
-  final String level;
+  final QuizConfig config;
   final QuizState quizState;
 
   const ResultsScreen({
     super.key,
-    required this.level,
+    required this.config,
     required this.quizState,
   });
 
@@ -44,8 +45,8 @@ class _ResultsScreenState extends State<ResultsScreen> {
       }
     }
 
-    _passingScore =
-        AppConstants.quizPassingScore[widget.level] ?? state.questions.length;
+    _passingScore = AppConstants.quizPassingScore[widget.config.level] ??
+        state.questions.length;
     _isPassed = _correctCount >= _passingScore;
   }
 
@@ -97,10 +98,11 @@ class _ResultsScreenState extends State<ResultsScreen> {
                     ],
                   ),
                 ),
-                Text(
-                  "合格標準: $_passingScore 題",
-                  style: const TextStyle(fontSize: 20),
-                ),
+                if (widget.config.mode == QuizMode.exam)
+                  Text(
+                    "合格標準: $_passingScore 題",
+                    style: const TextStyle(fontSize: 20),
+                  ),
               ],
             ),
             const SizedBox(height: 20),

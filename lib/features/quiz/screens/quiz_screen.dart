@@ -39,7 +39,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
 
     Navigator.of(context).pushReplacementNamed(
       '/results',
-      arguments: (level: widget.config.level, state: state),
+      arguments: (config: widget.config, state: state),
     );
   }
 
