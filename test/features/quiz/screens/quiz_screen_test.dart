@@ -192,8 +192,13 @@ void main() {
       expect(find.text('Sample test question $questionId?'), findsOneWidget);
       await tester.tap(find.text('結束作答'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('未作答'), findsOneWidget);
-      await tester.tap(find.text('是'));
+      expect(find.text('還有 1 題未作答'), findsOneWidget);
+      await tester.tap(find.text('繼續作答'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ResultsScreen), findsNothing);
+      await tester.tap(find.text('結束作答'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('交卷'));
       await tester.pumpAndSettle();
 
       final results = tester.widget<ResultsScreen>(find.byType(ResultsScreen));
@@ -292,7 +297,8 @@ void main() {
     sessionWrongAnswerRepo.pendingWrite = write.future;
     await tester.tap(find.text('結束作答'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('是'));
+    expect(find.text('已完成所有題目。'), findsOneWidget);
+    await tester.tap(find.text('交卷'));
     await tester.pump();
     await tester.pump(const Duration(seconds: AppConstants.quizDuration));
 

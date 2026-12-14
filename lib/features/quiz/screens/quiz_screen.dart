@@ -43,10 +43,32 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     );
   }
 
-  Future<bool?> _showConfirmation(WidgetBuilder builder) async {
+  Future<bool?> _showConfirmation({
+    required String title,
+    required String message,
+    required String cancelLabel,
+    required String confirmLabel,
+  }) async {
     if (_confirmationDialog != null || _navigated) return null;
 
-    final dialog = DialogRoute<bool>(context: context, builder: builder);
+    final dialog = DialogRoute<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        constraints: const BoxConstraints.tightFor(width: 320),
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(cancelLabel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
     _confirmationDialog = dialog;
     try {
       return await Navigator.of(context).push(dialog);
@@ -58,20 +80,10 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   Future<void> _confirmAbandon() async {
     final isReview = widget.config.mode == QuizMode.review;
     final confirmed = await _showConfirmation(
-      (context) => AlertDialog(
-        title: Text(isReview ? '離開錯題複習？' : '放棄本次作答？'),
-        content: Text(isReview ? '離開後，本次複習的作答進度不會保留。' : '這次作答不會計分，也不會記錄錯題。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(isReview ? '繼續複習' : '繼續作答'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(isReview ? '離開複習' : '放棄作答'),
-          ),
-        ],
-      ),
+      title: isReview ? '離開錯題複習？' : '放棄本次作答？',
+      message: isReview ? '離開後，本次複習的作答進度不會保留。' : '這次作答不會計分，也不會記錄錯題。',
+      cancelLabel: isReview ? '繼續複習' : '繼續作答',
+      confirmLabel: isReview ? '離開複習' : '放棄作答',
     );
     if (!mounted ||
         _navigated ||
@@ -321,44 +333,15 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     );
   }
 
-  /// submit check dialog
   Future<void> _showSubmitDialog(
       QuizState state, QuizController controller) async {
+    final unansweredCount =
+        state.selectedAnswers.where((answer) => answer == null).length;
     final confirmed = await _showConfirmation(
-      (context) => AlertDialog(
-        title: const Text("提醒"),
-        content: Text(
-          state.hasUnanswered
-              ? "您還有未作答的題目，確定要結束作答並提交嗎？"
-              : "您已完成所有題目，確定要結束作答並提交嗎？",
-          style: const TextStyle(fontSize: 18),
-        ),
-        actions: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: TextButton(
-                  style: TextButton.styleFrom(
-                    textStyle: const TextStyle(fontSize: 24),
-                  ),
-                  onPressed: () => Navigator.pop(context, true),
-                  child: const Text("是"),
-                ),
-              ),
-              Expanded(
-                child: TextButton(
-                  style: TextButton.styleFrom(
-                    textStyle: const TextStyle(fontSize: 24),
-                  ),
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text("否"),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+      title: '確認交卷？',
+      message: unansweredCount > 0 ? '還有 $unansweredCount 題未作答' : '已完成所有題目。',
+      cancelLabel: '繼續作答',
+      confirmLabel: '交卷',
     );
     if (mounted && !_navigated && confirmed == true) {
       await controller.submit();
