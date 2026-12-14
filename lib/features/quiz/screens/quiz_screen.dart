@@ -21,17 +21,27 @@ class QuizScreen extends ConsumerStatefulWidget {
 
 class _QuizScreenState extends ConsumerState<QuizScreen> {
   final _sessionProvider = quizControllerProvider(Object());
+  late final AppLifecycleListener _lifecycleListener;
   DialogRoute<bool>? _confirmationDialog;
   bool _navigated = false;
 
   @override
   void initState() {
     super.initState();
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () => ref.read(_sessionProvider.notifier).refreshCountdown(),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || ModalRoute.of(context)?.isActive == false) return;
 
       ref.read(_sessionProvider.notifier).load(widget.config);
     });
+  }
+
+  @override
+  void dispose() {
+    _lifecycleListener.dispose();
+    super.dispose();
   }
 
   void _navigateToResults(QuizState state) {
@@ -86,12 +96,12 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
       cancelLabel: isReview ? '繼續複習' : '繼續作答',
       confirmLabel: isReview ? '離開複習' : '放棄作答',
     );
-    if (!mounted ||
-        _navigated ||
-        confirmed != true ||
-        ref.read(_sessionProvider).isSubmitting) {
+    if (!mounted || _navigated || confirmed != true) {
       return;
     }
+
+    ref.read(_sessionProvider.notifier).refreshCountdown();
+    if (ref.read(_sessionProvider).isSubmitting) return;
 
     Navigator.pop(context);
   }

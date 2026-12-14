@@ -13,8 +13,14 @@ final quizControllerProvider = StateNotifierProvider.autoDispose
   final imageRepository = ref.read(imageRepositoryProvider);
   final wrongAnswerRepository = ref.read(wrongAnswerRepositoryProvider);
   return QuizController(
-      questionRepository, imageRepository, wrongAnswerRepository);
+    questionRepository,
+    imageRepository,
+    wrongAnswerRepository,
+    now: ref.read(quizNowProvider),
+  );
 });
+
+final quizNowProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
 final questionRepositoryProvider = Provider<QuestionRepository>((ref) {
   return QuestionRepository();
@@ -92,7 +98,9 @@ class QuizController extends StateNotifier<QuizState> {
   final QuestionRepository questionRepository;
   final ImageRepository imageRepository;
   final WrongAnswerRepository wrongAnswerRepository;
+  final DateTime Function() _now;
   Timer? _timer;
+  DateTime? _deadline;
   Object? _loadRequest;
 
   /// Stores the level from the most recent [load] call, needed by
@@ -100,8 +108,12 @@ class QuizController extends StateNotifier<QuizState> {
   String _currentLevel = '';
 
   QuizController(
-      this.questionRepository, this.imageRepository, this.wrongAnswerRepository)
-      : super(const QuizState());
+    this.questionRepository,
+    this.imageRepository,
+    this.wrongAnswerRepository, {
+    DateTime Function() now = DateTime.now,
+  })  : _now = now,
+        super(const QuizState());
 
   /// Maps each [QuizMode] to its question-loading strategy.
   late final Map<QuizMode, Future<QuizState> Function(QuizConfig)> _loaders = {
@@ -123,8 +135,14 @@ class QuizController extends StateNotifier<QuizState> {
       final loadedState = await loader(config);
       if (_loadRequest != request) return;
 
+      if (config.isTimed) {
+        _deadline = _now().add(Duration(seconds: loadedState.remainingTime));
+        _timer = Timer.periodic(
+          const Duration(seconds: 1),
+          (_) => refreshCountdown(),
+        );
+      }
       state = loadedState;
-      if (config.isTimed) _startTimer();
     } catch (e) {
       if (_loadRequest != request) return;
 
@@ -135,6 +153,11 @@ class QuizController extends StateNotifier<QuizState> {
   /// Stops the countdown and discards any pending load result.
   void cancel() {
     _loadRequest = null;
+    _stopCountdown();
+  }
+
+  void _stopCountdown() {
+    _deadline = null;
     _timer?.cancel();
     _timer = null;
   }
@@ -185,18 +208,29 @@ class QuizController extends StateNotifier<QuizState> {
     );
   }
 
-  void _startTimer() {
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (state.remainingTime > 1) {
-        state = state.copyWith(remainingTime: state.remainingTime - 1);
-      } else {
-        unawaited(submit(timedOut: true));
-      }
-    });
+  int? get _remainingSeconds {
+    final deadline = _deadline;
+    if (deadline == null) return null;
+
+    final remaining = deadline.difference(_now()).inMicroseconds;
+    if (remaining <= 0) return 0;
+
+    const second = Duration.microsecondsPerSecond;
+    return (remaining + second - 1) ~/ second;
+  }
+
+  void refreshCountdown() {
+    final remaining = _remainingSeconds;
+    if (remaining == null) return;
+    if (remaining == 0) {
+      unawaited(submit());
+    } else if (remaining != state.remainingTime) {
+      state = state.copyWith(remainingTime: remaining);
+    }
   }
 
   void selectAnswer(int index) {
+    refreshCountdown();
     if (state.isCompleted || state.isSubmitting || state.submissionFailed) {
       return;
     }
@@ -215,7 +249,7 @@ class QuizController extends StateNotifier<QuizState> {
 
   void goToPrevious() => goToQuestion(state.currentIndex - 1);
 
-  Future<void> submit({bool timedOut = false}) async {
+  Future<void> submit() async {
     final request = _loadRequest;
     if (request == null ||
         state.isLoading ||
@@ -225,11 +259,11 @@ class QuizController extends StateNotifier<QuizState> {
       return;
     }
 
-    _timer?.cancel();
-    _timer = null;
+    final remaining = _remainingSeconds ?? state.remainingTime;
+    _stopCountdown();
     final level = _currentLevel;
     final submission = state.copyWith(
-      remainingTime: timedOut ? 0 : state.remainingTime,
+      remainingTime: remaining,
       isSubmitting: true,
       submissionFailed: false,
     );

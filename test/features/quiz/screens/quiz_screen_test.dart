@@ -148,11 +148,17 @@ void main() {
 
   tearDownAll(() async => db.close());
 
-  Widget buildSessionApp(QuestionRepository questions) {
+  Widget buildSessionApp(
+    QuestionRepository questions, {
+    DateTime Function()? now,
+  }) {
     ImageRepository.seedCache('level1', {});
     addTearDown(ImageRepository.resetCache);
     return ProviderScope(
       overrides: [
+        quizNowProvider.overrideWithValue(
+          now ?? TestWidgetsFlutterBinding.instance.clock.now,
+        ),
         questionRepositoryProvider.overrideWithValue(questions),
         wrongAnswerRepositoryProvider.overrideWithValue(
           sessionWrongAnswerRepo,
@@ -281,6 +287,60 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('選擇練習模式'), findsOneWidget);
     expect(find.byType(QuizScreen), findsNothing);
+  });
+
+  testWidgets(
+      'resuming recalculates from the original deadline and submits once',
+      (tester) async {
+    var now = DateTime.utc(2026);
+    await tester.pumpWidget(buildSessionApp(
+      _SessionQuestionRepository(() async => [sampleQuestion()]),
+      now: () => now,
+    ));
+    await openQuiz(tester, '一般考試');
+    await tester.tap(find.widgetWithText(ElevatedButton, '2'));
+    await tester.pump();
+
+    void resumeAfter(Duration elapsed) {
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      now = now.add(elapsed);
+      for (final state in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+    }
+
+    resumeAfter(const Duration(seconds: 45, milliseconds: 500));
+    await tester.pump();
+    expect(find.text('39:15'), findsOneWidget);
+
+    await tester.tap(find.text('結束作答'));
+    await tester.pumpAndSettle();
+    expect(find.text('確認交卷？'), findsOneWidget);
+
+    final write = Completer<void>();
+    sessionWrongAnswerRepo.pendingWrite = write.future;
+    resumeAfter(const Duration(minutes: 40));
+    await tester.pump();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    resumeAfter(const Duration(seconds: 1));
+    write.complete();
+    await tester.pumpAndSettle();
+    final results = tester.widget<ResultsScreen>(find.byType(ResultsScreen));
+    expect(results.quizState.remainingTime, 0);
+    expect(results.quizState.selectedAnswers, [1]);
+    expect(sessionWrongAnswerRepo.writtenWrongAnswers, 1);
   });
 
   testWidgets(
